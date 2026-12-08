@@ -103,7 +103,7 @@ for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THR
 R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
 r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
 addEventListener('resize',resize);resize();animate()}
-function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const sm=w<800||h<520,po=sm?0:($('panel').classList.contains('off')?0:150)-($('coach').classList.contains('hidden')?0:170);if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
+function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k*(h<520?1.1:1),25*k*(h<520?.92:1));R.camera.lookAt(0,0,1.6);const sm=w<800||h<520,po=sm?(h<520&&w>=700?-30:0):($('panel').classList.contains('off')?0:150)-($('coach').classList.contains('hidden')?0:170);if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
 const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
@@ -128,14 +128,19 @@ function boardSpot(id,side,before){if(side<0){const[a,b]=T[id],dbl=a===b,ext=dbl
 const s=layout(G.arms[side],id,before[side]),arms=G.arms.slice();arms[side]=s.arm;return{...s,arms}}
 function showGhosts(opts){opts.forEach((o,i)=>{const s=boardSpot(o.id,o.side,G.ends),g=R.ghosts[i];g.position.set(s.x,H/2+.05,s.z);g.rotation.set(0,s.r,0);g.visible=true;g.userData={move:o}})}
 function hideGhosts(){R.ghosts.forEach(g=>g.visible=false)}
-function pick(e){const b=R.renderer.domElement.getBoundingClientRect();R.ptr.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);R.ray.setFromCamera(R.ptr,R.camera);
+function pick(e){const b=R.renderer.domElement.getBoundingClientRect(),cx=e.clientX-b.left,cy=e.clientY-b.top;R.ptr.set(cx/b.width*2-1,-cy/b.height*2+1);R.ray.setFromCamera(R.ptr,R.camera);
 const vis=R.ghosts.filter(g=>g.visible),gh=R.ray.intersectObjects(vis);if(gh.length)return{ghost:gh[0].object};
-if(!G.playable)return null;const objs=[...G.playable].map(id=>R.meshes[id]),hit=R.ray.intersectObjects(objs,true);if(!hit.length)return null;let o=hit[0].object;while(o&&o.userData.id===undefined)o=o.parent;return o?{id:o.userData.id}:null}
+const near=(objs,max)=>{let best=null,bd=max;for(const o of objs){const v=o.position.clone().project(R.camera),d=Math.hypot((v.x+1)/2*b.width-cx,(1-v.y)/2*b.height-cy);if(d<bd){bd=d;best=o}}return best},tol=Math.max(38,Math.min(b.width,b.height)*.08);
+const g=near(vis,tol*1.5);if(g)return{ghost:g};if(!G.playable)return null;
+const objs=[...G.playable].map(id=>R.meshes[id]),hit=R.ray.intersectObjects(objs,true);if(hit.length){let o=hit[0].object;while(o&&o.userData.id===undefined)o=o.parent;if(o)return{id:o.userData.id}}
+const n=near(objs,tol);if(n)return{id:n.userData.id};
+const own=G.hands[0].map(id=>R.meshes[id]);if(R.ray.intersectObjects(own,true).length||near(own,tol))return{bad:true};return null}
 function onHover(e){const p=G.resolve&&pick(e);R.renderer.domElement.style.cursor=p?'pointer':'default'}
-function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();return}
-if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{showGhosts(opts);msg('Elige en qué extremo colocarla')}}
+function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();if(G.hint!=null&&!G.tutor){G.hint=null;layoutHands()}return}if(p.bad){msg('Esa ficha no casa con ningún extremo');buzz(40);return}buzz(12);
+if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{G.hint=p.id;layoutHands();showGhosts(opts);msg('Toca el extremo dorado donde colocarla')}}
 function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=null;hideGhosts();r(m)}
 function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function msg(t){$('msg').textContent=t}
 const ANCH=[V(-7.6,.5,12.6),V(15.3,.5,6.6),V(6.6,.5,-12.3),V(-15.3,.5,-6.6)];
 function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
@@ -202,7 +207,7 @@ else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se d
 const k=r.find(x=>x.s>0);if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`}
 return h}
 async function waitPause(gen){if(!G.paused&&!G.menu)return;if(G.paused)if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while((G.paused||G.menu)&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
-function setPause(v){G.paused=v;$('pause').textContent=v?'▶ Reanudar':'⏸ Pausa';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
+function setPause(v){G.paused=v;$('pause').innerHTML=v?'▶<span class="tx"> Reanudar</span>':'⏸<span class="tx"> Pausa</span>';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
 
 const LOG={a:[],open:false};
 function log(type,t){LOG.a.push({h:new Date().toLocaleTimeString(),type,t:String(t)});if(LOG.a.length>400)LOG.a.shift();try{localStorage.setItem('domino.log',JSON.stringify(LOG.a))}catch(_){}if(type==='error')msg('⚠️ Error: revisa el registro (menú)');if(LOG.open)showLog()}
@@ -213,7 +218,7 @@ showModal('📜 Registro',`<div class="log">${LOG.a.slice(-200).map(e=>`<div cla
 const box=document.querySelector('.log');if(box)box.scrollTop=box.scrollHeight;
 $('lcopy').onclick=()=>{const t=LOG.a.map(e=>`${e.h} [${e.type}] ${e.t}`).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('lcopy').textContent='¡Copiado!',()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('lcopy').textContent='¡Copiado!'})};
 $('lclear').onclick=()=>{LOG.a=[];localStorage.removeItem('domino.log');showLog()};$('lback').onclick=()=>{LOG.open=false;openMenu()}}
-let SND=localStorage.getItem('domino.sound')!=='0',AC;
+let spd;let SND=localStorage.getItem('domino.sound')!=='0',AC;
 function sfx(f=320,d=.05,type='triangle'){if(!SND)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+d+.05);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+d+.1);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.12)}catch(e){}}
 function updCounter(){const el=$('counter');if(!el)return;let h='';for(let n=0;n<7;n++){let pl=0,mine=0;for(let i=0;i<28;i++)if(has(i,n)){if(G.played.includes(i))pl++;else if(G.hands[0].includes(i))mine++}
 h+=`<div class="crow"><b>${n}</b><span>${'<i class="cp"></i>'.repeat(pl)}${'<i class="cm"></i>'.repeat(mine)}${'<i></i>'.repeat(7-pl-mine)}</span><small>${7-pl-mine} fuera</small></div>`}
@@ -237,11 +242,11 @@ if(sv)$('m_res').onclick=resumeSaved;$('m_new').onclick=newMatch;$('m_rules').on
 function closeMenu(){G.menu=false;$('modal').classList.add('hidden')}
 function openMenu(){if(!G.handNo)return startScreen();G.menu=true;LOG.open=false;
 showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
-<h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div>`,null);
+<h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Velocidad 🐢 <input type="range" id="o_spd" min="1" max="10" value="${$('speed').value}"> 🐇</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div>`,null);
 $('m_res').onclick=()=>{closeMenu();setPause(false)};$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
 $('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;
 $('o_auto').onchange=e=>{G.auto=e.target.checked;updPanel();log('sistema',G.auto?'La IA juega por ti':'Vuelves a jugar tú');if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
-$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
+$('o_spd').oninput=e=>spd(+e.target.value);$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
 $('o_tgt').onchange=e=>{TARGET=+e.target.value;localStorage.setItem('domino.target',TARGET);updScore()};
 $('o_forget').onclick=()=>{learner.reset();updPanel();$('o_forget').textContent='Perfil borrado'}}
 
@@ -285,7 +290,7 @@ const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble 
 <p><b>Para aprender:</b> activa <b>🎓 Tutor</b> y te sugerirá una ficha en cada turno explicando por qué esa y no otra, y valorará tu jugada. Con <b>⏸ Pausa</b> o <b>Paso a paso</b> la partida se detiene y se explica la última jugada de la IA.</p><p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
 function init(){try{LOG.a=JSON.parse(localStorage.getItem('domino.log'))||[]}catch(e){}log('sistema','Juego iniciado');learner.load();buildLabels();initScene();updPanel();updCounter();
 $('menu').onclick=openMenu;$('undo').onclick=undo;$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
-const spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
+spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
 $('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key===' '){e.preventDefault();setPause(!G.paused)}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)||e.key==='u')undo();else if(e.key==='Escape')$('modal').classList.contains('hidden')?openMenu():G.menu&&closeMenu();else if(e.key==='h')$('hint').click()});
 if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();startScreen()}

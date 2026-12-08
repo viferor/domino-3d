@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Dominó 3D por parejas</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -26,12 +26,12 @@
 </aside>
 <aside id="coach" class="hidden"><button id="cclose">×</button><h3 id="ct"></h3><div id="cb"></div></aside>
 <nav id="controls">
-<button id="menu">☰ Menú</button>
-<button id="undo">↶ Deshacer</button>
-<label><input type="checkbox" id="tutor"> 🎓 Tutor</label>
-<button id="hint">💡 Pista</button>
-<button id="pause">⏸ Pausa</button>
-<label><input type="checkbox" id="step"> Paso a paso</label>
+<button id="menu">☰<span class="tx"> Menú</span></button>
+<button id="undo">↶<span class="tx"> Deshacer</span></button>
+<label><input type="checkbox" id="tutor"> 🎓<span class="tx"> Tutor</span></label>
+<button id="hint">💡<span class="tx"> Pista</span></button>
+<button id="pause">⏸<span class="tx"> Pausa</span></button>
+<label><input type="checkbox" id="step"> ⏭<span class="tx"> Paso a paso</span></label>
 <button id="ptoggle">🧠</button>
 <label class="spd">🐢 <input type="range" id="speed" min="1" max="10" step="1" value="4"> 🐇 <span id="spv"></span></label>
 </nav>
