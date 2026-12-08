@@ -1,5 +1,5 @@
 'use strict';
-const L=2,W=1,H=0.36,GAP=0.06,LIMIT=10.5,TARGET=100,BONUS=20;
+const L=2.6,W=1.3,H=0.46,GAP=0.07,LIMIT=10.8,TARGET=100,BONUS=20;
 const T=[];for(let a=0;a<7;a++)for(let b=a;b<7;b++)T.push([a,b]);
 const PIPS=T.map(t=>t[0]+t[1]);
 const NAMES=['Tú','Rival Este','Compañero','Rival Oeste'];
@@ -115,9 +115,9 @@ t.m.position.lerpVectors(t.p0,t.p1,e);t.m.position.y+=Math.sin(Math.PI*e)*t.arc;
 R.renderer.render(R.scene,R.camera);placeLabels()}
 function layoutHands(){for(let p=0;p<4;p++){const h=G.hands[p],n=h.length;h.forEach((id,i)=>{const o=i-(n-1)/2,m=R.meshes[id],u=m.userData;let pos,q;
 const pl=p===0&&G.playable&&G.playable.has(id);u.body.material.emissive.setHex(pl?(G.hint===id?0x5a4000:0x2a1c00):0);u.face.material.color.setHex(p===0&&G.playable&&!pl?0x8f8a80:0xffffff);
-if(G.reveal){const s=p%2?1.15:1.25;pos=[V(o*s,H/2,12.3),V(15.3,H/2,-o*s),V(o*s,H/2,-12.3),V(-15.3,H/2,o*s)][p];q=qFlat(p%2?0:Math.PI/2)}
-else if(p===0){pos=V(o*1.3,.65+(pl?.45:0)+(G.hint===id?.35:0),12.6);q=Q_HUMAN}
-else{const s=1.12;pos=[null,V(15.3,L/2,-o*s),V(o*s,L/2,-12.3),V(-15.3,L/2,o*s)][p];q=qStand([null,V(1,0,0),V(0,0,-1),V(-1,0,0)][p])}
+if(G.reveal){const s=p%2?1.45:1.6;pos=[V(o*s,H/2,12.3),V(15.3,H/2,-o*s),V(o*s,H/2,-12.3),V(-15.3,H/2,o*s)][p];q=qFlat(p%2?0:Math.PI/2)}
+else if(p===0){pos=V(o*1.72,.8+(pl?.5:0)+(G.hint===id?.4:0),12.6);q=Q_HUMAN}
+else{const s=1.45;pos=[null,V(15.3,L/2,-o*s),V(o*s,L/2,-12.3),V(-15.3,L/2,o*s)][p];q=qStand([null,V(1,0,0),V(0,0,-1),V(-1,0,0)][p])}
 tween(m,pos,q,420,0)})}}
 const rotOf=(dx,dz)=>-Math.atan2(dz,dx);
 function layout(arm,id,match){const[a,b]=T[id],dbl=a===b,flip=match!==a?Math.PI:0,{x,z,dx,dz,tz,pdx}=arm;
@@ -215,8 +215,8 @@ updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900
 msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;
 while(true){if(gen!==G.gen)return;const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
 if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(650);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
-doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(480);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
+let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
+doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
 if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
@@ -245,7 +245,7 @@ const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble 
 function init(){learner.load();buildLabels();initScene();updPanel();
 $('new').onclick=newMatch;$('rules').onclick=()=>{const hid=$('modal').classList.contains('hidden'),prev=[$('mt').innerHTML,$('mb').innerHTML,$('mok').textContent,$('mok').onclick];showModal('Reglas',RULES,'Cerrar',()=>{if(hid)$('modal').classList.add('hidden');else showModal(...prev)})};
 $('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
-$('speed').onchange=e=>SPEED=+e.target.value;
+const spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
 $('auto').onchange=e=>{G.auto=e.target.checked;updPanel();if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
 if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();

@@ -28,6 +28,8 @@ button,select{font:inherit;font-size:14px;padding:8px 14px;border-radius:10px;bo
 button:hover{background:#4a3322}
 button.ghost{background:transparent;font-size:12px;padding:6px 10px}
 #controls label{font-size:13px;padding:7px 10px;border-radius:10px;background:#0008;display:flex;gap:6px;align-items:center}
+#controls .spd input{width:120px;accent-color:#f6c453}
+#spv{min-width:68px;font-size:12px;opacity:.85}
 #labels{position:fixed;inset:0;pointer-events:none;z-index:4}
 .lab{position:absolute;transform:translate(-50%,-50%);padding:5px 12px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 3px 10px #0008;border:2px solid #fff4;transition:box-shadow .3s,transform .3s}
 .lab.t0{background:#1d4f91e6}
