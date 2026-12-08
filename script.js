@@ -60,13 +60,13 @@ bonus(m,g,h){const[a,b]=T[m.id];if(m.side<0)return .8*Math.max(cnt(h,a,m.id),cnt
 const lv=play(g.ends,m.id,m.side)[m.side],role=this.role(),p2=(this.s+2)%4;
 if(role==='apoyo'){const w=this.w[p2],ps=this.sig[p2]>=0?this.sig[p2]:w.indexOf(Math.max(...w));return lv===ps?2.5:0}
 if(role==='mando')return .8*cnt(h,lv,m.id);return 0}
-decide(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);if(ms.length===1)return ms[0];
+decide(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);this.anal=[{m:ms[0],v:0,b:0}];this.n=0;if(ms.length===1)return ms[0];
 const tot=new Float64Array(ms.length),prm=this.prms(),t0=performance.now();let n=0;
 while(n<900&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h;
 for(let i=0;i<ms.length;i++){const m=ms[i],hs=d.map(x=>x.slice()),e=play(g.ends,m.id,m.side);hs[me].splice(hs[me].indexOf(m.id),1);const sg=this.sig.slice();sg[me]=e[m.side<0?0:m.side];
 tot[i]+=hs[me].length?rollout(hs,e,(me+1)%4,sg,prm,me):value(hs,me,me)}n++}
-let bi=0,bv=-1e9;ms.forEach((m,i)=>{const v=tot[i]/n+this.bonus(m,g,h);if(v>bv){bv=v;bi=i}});return ms[bi]}}
-const G={gen:0,scores:[0,0],handNo:0,lastWinner:-1,auto:false,hands:[[],[],[],[]],ends:null,played:[],playable:null,reveal:false};
+this.n=n;this.anal=ms.map((m,i)=>({m,v:tot[i]/n,b:this.bonus(m,g,h)})).sort((x,y)=>y.v+y.b-x.v-x.b);return this.anal[0].m}}
+const G={paused:false,tutor:false,step:false,lastExpl:'',gen:0,scores:[0,0],handNo:0,lastWinner:-1,auto:false,hands:[[],[],[],[]],ends:null,played:[],playable:null,reveal:false};
 const brains=[0,1,2,3].map(s=>new Brain(s));
 const R={tweens:[],meshes:[],ghosts:[]};
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
@@ -103,7 +103,7 @@ for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THR
 R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
 r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
 addEventListener('resize',resize);resize();animate()}
-function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const po=$('panel').classList.contains('off')||w<800||h<520?0:150;if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
+function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const sm=w<800||h<520,po=sm?0:($('panel').classList.contains('off')?0:150)-($('coach').classList.contains('hidden')?0:170);if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
 const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
@@ -135,7 +135,7 @@ function onHover(e){const p=G.resolve&&pick(e);R.renderer.domElement.style.curso
 function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();return}
 if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{showGhosts(opts);msg('Elige en qué extremo colocarla')}}
 function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=null;hideGhosts();r(m)}
-function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');return new Promise(r=>G.resolve=r)}
+function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
 function msg(t){$('msg').textContent=t}
 const ANCH=[V(-7.6,.5,12.6),V(15.3,.5,6.6),V(6.6,.5,-12.3),V(-15.3,.5,-6.6)];
 function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
@@ -151,6 +151,59 @@ $('prof').innerHTML=bars.map(([t,v,o])=>`<div class="bar"><div><span>${t}</span>
 const role=learner.role();$('role').innerHTML=G.auto?'Modo espectador: no aprende mientras la IA juega por ti.':role==='mando'?'<b>Juego de mando.</b> Como tú sueles mantener sus números, él lleva la iniciativa con su palo fuerte.':role==='apoyo'?'<b>Juego de apoyo.</b> Como tú vas a lo tuyo, él refuerza tus números y defiende.':'<b>Juego equilibrado.</b> Lee tu salida y tus pases, y ajusta según vaya conociéndote.';
 const st=stats();$('stats').textContent=`Partidas: ${st.w} ganadas · ${st.l} perdidas`}
 function stats(add){let s;try{s=JSON.parse(localStorage.getItem('domino.stats.v1'))}catch(e){}s=s||{w:0,l:0};if(add){s[add]++;localStorage.setItem('domino.stats.v1',JSON.stringify(s))}return s}
+const MAX={dom:'Siempre que puedas dominar, domina.',lead:'«Sal por tu fuerza»: la salida es el primer mensaje a tu compañero.',hang:'«Al que pasa, ahórcalo»: si un rival ya pasó a un número, vuelve a ponérselo.',cover:'«Mata el palo del contrario»: tapa el número que el rival quiere jugar.',support:'«Al compañero no se le mata su palo»: respeta y repite su número.',dbl:'«Doble que no sale, doble que se ahorca»: suelta los dobles pronto.',keep:'«No te quedes sin salidas»: procura tener siempre ficha para los dos extremos.',heavy:'«Si el rival va corto, suelta las gordas»: si cierra la mano, cuentan en tu contra.',control:'«Quien cuenta, gana»: lleva la cuenta de las 7 fichas de cada número.',tranque:'Cierra el juego solo si crees que tu pareja suma menos puntos.'};
+function feats(p,g,m,br){const h=g.hands[p],[a,b]=T[m.id],before=g.ends,after=play(before,m.id,m.side),rest=h.filter(x=>x!==m.id),pt=(p+2)%4,nx=(p+1)%4,pv=(p+3)%4,f={m,dbl:a===b,pips:a+b,lead:!before,after,dom:!rest.length};
+f.lv=before?after[m.side]:null;f.cntLv=before?cnt(rest,f.lv):0;f.suit=a===b?a:cnt(rest,a)>=cnt(rest,b)?a:b;f.suitCnt=cnt(rest,f.suit)+1;
+f.nextPlay=rest.filter(x=>has(x,after[0])||has(x,after[1])).length;
+const v=br.void;f.hang=!!((v[nx]>>after[0]&1)&&(v[nx]>>after[1]&1));f.pVoid=!!(before&&(v[pt]>>f.lv&1));
+const ps=g.sig[pt],os=[g.sig[nx],g.sig[pv]].filter(o=>o>=0);f.ps=ps;
+f.support=!!(before&&ps>=0&&after.includes(ps));f.kill=!!(before&&ps>=0&&before.includes(ps)&&!after.includes(ps));
+f.cover=!!(before&&os.some(o=>before.includes(o)&&!after.includes(o)));f.open=!!(before&&os.some(o=>!before.includes(o)&&after.includes(o)));
+if(before){let out=0;for(let i=0;i<28;i++)if(has(i,f.lv)&&i!==m.id&&!g.played.includes(i)&&!rest.includes(i))out++;f.control=out===0&&f.cntLv>0}
+f.tranque=after[0]===after[1]&&T.every((t,i)=>!has(i,after[0])||i===m.id||g.played.includes(i));
+f.oppLow=Math.min(g.hands[nx].length,g.hands[pv].length)<=2;return f}
+function reasons(f,priv,p){const r=[],add=(k,s,t)=>r.push({k,s,t}),nx=NAMES[(p+1)%4];
+if(f.dom)add('dom',1,'Con esta ficha te quedas sin fichas: ¡dominó!');
+if(f.lead){if(priv)add('lead',1,`Sales por tu palo fuerte, el ${f.suit} (llevas ${f.suitCnt} fichas de ese número): así le dices a tu compañero qué número llevas${f.dbl?', y con el doble no dejas que el rival cambie de número':''}.`);else add('lead',1,`La salida suele indicar el palo fuerte: probablemente lleva varias fichas del ${f.suit}.`)}
+if(f.hang)add('hang',1,`${nx} ya pasó con estos números: con esta jugada le obligas a pasar otra vez.`);
+if(f.cover)add('cover',1,'Tapa el número que venía jugando el rival y le quita su salida.');
+if(f.support)add('support',1,`Mantiene abierto el ${f.ps}, el número del compañero: le facilita jugar.`);
+if(f.kill)add('support',-1,`Tapa el ${f.ps}, el número del compañero.`);
+if(f.pVoid)add('support',-1,`El compañero ya pasó al ${f.lv}: dejarlo abierto no le ayuda.`);
+if(f.open)add('cover',-1,'Deja abierto un número que el rival ha mostrado.');
+if(f.dbl&&!f.lead)add('dbl',1,'Se quita un doble: los dobles solo casan con un número y es fácil quedarse atrapado con ellos.');
+if(priv&&f.cntLv>=2)add('keep',1,`Deja el ${f.lv} abierto y aún te quedan ${f.cntLv} fichas de ese número: te aseguras poder jugar.`);
+if(priv&&!f.dom&&f.nextPlay===0)add('keep',-1,'Después no te quedaría ninguna ficha que case con los extremos: riesgo de pasar.');
+if(f.pips>=9&&f.oppLow)add('heavy',1,`Los rivales van cortos de fichas: suelta una gorda (${f.pips} puntos) por si cierran la mano.`);else if(f.pips>=10)add('heavy',1,`Se quita una ficha gorda (${f.pips} puntos) que contaría en contra.`);
+if(priv&&f.control)add('control',1,`Nadie más tiene fichas del ${f.lv}: controlas ese extremo.`);
+if(f.tranque)add('tranque',0,'Esta ficha cierra el juego (tranque): gana la pareja que sume menos puntos.');
+return r}
+const mName=(m,before)=>`${T[m.id][0]}|${T[m.id][1]}`+(m.side<0?' de salida':` sobre el ${before[m.side]}`);
+const li=r=>`<li class="${r.s>0?'pos':r.s<0?'neg':''}">${r.t}</li>`;
+function coach(t,html){$('ct').innerHTML=t;$('cb').innerHTML=html;$('coach').classList.remove('hidden');resize()}
+function tutorAdvise(){const br=brains[0],best=br.decide(G,350),an=br.anal,ms=G.humanMoves;G.hint=best.id;layoutHands();G.tut=an;
+if(an.length===1){coach('🎓 Tutor',`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><p>${G.ends?'Es tu única ficha posible.':'En la primera mano es obligatorio salir con el 6|6.'}</p>`);return}
+const fb=feats(0,G,best,br),rb=reasons(fb,true,0),k=rb.find(r=>r.s>0);
+let h=`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><ul>${rb.map(li).join('')||'<li>Es la que mejor resultado da en las simulaciones.</li>'}</ul>`;
+const seen=new Set([best.id+'/'+best.side]),alts=an.filter(x=>!seen.has(x.m.id+'/'+x.m.side)).slice(0,2);
+if(alts.length)h+=`<h4>¿Por qué no otra?</h4><ul>${alts.map(x=>{const fa=feats(0,G,x.m,br),ra=reasons(fa,true,0),d=Math.max(0,(an[0].v+an[0].b)-(x.v+x.b));const lacks=rb.filter(r=>r.s>0&&!ra.some(q=>q.t===r.t))[0],worse=ra.filter(r=>r.s<0&&!rb.some(q=>q.t===r.t))[0];
+return`<li><b>${mName(x.m,G.ends)}</b>: ${d<1?'casi igual de buena.':`de media ≈${d.toFixed(1)} puntos peor.`}${worse?' '+worse.t:lacks?' No consigue esto: '+lacks.t.charAt(0).toLowerCase()+lacks.t.slice(1):''}</li>`}).join('')}</ul>`;
+if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`;h+=`<p class="small">Basado en ${br.n} simulaciones de cómo pueden estar repartidas las fichas que no ves.</p>`;coach('🎓 Tutor',h)}
+function tutorJudge(m){const an=G.tut;G.tut=null;if(!an||an.length<2)return;const best=an[0],ch=an.find(x=>x.m.id===m.id&&x.m.side===m.side),d=(best.v+best.b)-(ch.v+ch.b);
+let h;if(ch===best)h='<p class="rec">✅ ¡Bien jugado! Era la mejor opción.</p>';else if(d<2)h=`<p class="rec">👍 Buena jugada: casi equivalente a ${mName(best.m,G.ends)}.</p>`;
+else{const rb=reasons(feats(0,G,best.m,brains[0]),true,0),rc=reasons(feats(0,G,m,brains[0]),true,0),why=rc.find(r=>r.s<0)||rb.find(r=>r.s>0&&!rc.some(q=>q.t===r.t));h=`<p class="rec">⚠️ El tutor prefería <b>${mName(best.m,G.ends)}</b> (≈${d.toFixed(1)} puntos mejor de media).</p>${why?`<ul>${li(why)}</ul>`:''}`}
+coach('🎓 Tu jugada',h)}
+function explainAI(p,m){const br=brains[p],an=br.anal||[],priv=p===0,f=feats(p,G,m,br),r=reasons(f,priv,p).filter(x=>priv||x.k!=='keep');
+let h=`<p class="rec"><b>${NAMES[p]}</b> juega <b>${mName(m,G.ends)}</b>.</p>`;
+if(an.length<=1)h+=`<p>${G.ends?'Era su única ficha posible.':'Primera mano: salida obligatoria con el 6|6.'}</p>`;
+else{h+=`<ul>${r.map(li).join('')||`<li>Deja el ${f.lv??f.suit} abierto: suele indicar que le quedan fichas de ese número.</li>`}</ul>`;
+if(priv){const top=an.slice(0,4);h+=`<h4>Valoración de las opciones</h4><ul>${top.map(x=>`<li>${mName(x.m,G.ends)}: ${(x.v+x.b)>=0?'+':''}${(x.v+x.b).toFixed(1)}</li>`).join('')}</ul>`}
+else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se deduce de la mesa.</p>`;
+const k=r.find(x=>x.s>0);if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`}
+return h}
+async function waitPause(gen){if(!G.paused)return;if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while(G.paused&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
+function setPause(v){G.paused=v;$('pause').textContent=v?'▶ Seguir':'⏸ Pausa';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
+
 function newMatch(){G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
 const deck=[...Array(28).keys()];for(let i=27;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}
@@ -162,8 +215,8 @@ updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900
 msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;
 while(true){if(gen!==G.gen)return;const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
 if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m)}else{if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(650);if(gen!==G.gen)return;m=brains[p].decide(G)}
-doPlay(p,m);await sleep(480);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
+let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(650);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
+doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(480);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
 if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
@@ -188,13 +241,13 @@ const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble 
 <li>Dominó: quien se queda sin fichas gana la mano y su pareja suma los puntos de la pareja rival.</li>
 <li>Tranque (nadie puede jugar): gana la pareja con menos puntos y suma los de la rival; si empatan, nadie suma.</li>
 <li>Gana la primera pareja que llega a ${TARGET} puntos.</li></ul>
-<p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
+<p><b>Para aprender:</b> activa <b>🎓 Tutor</b> y te sugerirá una ficha en cada turno explicando por qué esa y no otra, y valorará tu jugada. Con <b>⏸ Pausa</b> o <b>Paso a paso</b> la partida se detiene y se explica la última jugada de la IA.</p><p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
 function init(){learner.load();buildLabels();initScene();updPanel();
 $('new').onclick=newMatch;$('rules').onclick=()=>{const hid=$('modal').classList.contains('hidden'),prev=[$('mt').innerHTML,$('mb').innerHTML,$('mok').textContent,$('mok').onclick];showModal('Reglas',RULES,'Cerrar',()=>{if(hid)$('modal').classList.add('hidden');else showModal(...prev)})};
 $('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
 $('speed').onchange=e=>SPEED=+e.target.value;
 $('auto').onchange=e=>{G.auto=e.target.checked;updPanel();if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
-$('hint').onclick=()=>{if(!G.resolve)return;const m=brains[0].decide(G,300);G.hint=m.id;layoutHands();const[a,b]=T[m.id];msg(`Pista: juega ${a}|${b}${m.side<0?'':' sobre el '+G.ends[m.side]}`)};
+$('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
 if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();
 showModal('Dominó 3D por parejas',RULES,'Empezar',newMatch)}
 init();
