@@ -1,0 +1,200 @@
+'use strict';
+const L=2,W=1,H=0.36,GAP=0.06,LIMIT=10.5,TARGET=100,BONUS=20;
+const T=[];for(let a=0;a<7;a++)for(let b=a;b<7;b++)T.push([a,b]);
+const PIPS=T.map(t=>t[0]+t[1]);
+const NAMES=['Tú','Rival Este','Compañero','Rival Oeste'];
+const $=id=>document.getElementById(id);
+let SPEED=1;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms*SPEED));
+const has=(id,n)=>T[id][0]===n||T[id][1]===n;
+const cnt=(h,n,skip)=>{let c=0;for(const x of h)if(x!==skip&&has(x,n))c++;return c};
+const pipsOf=h=>{let s=0;for(const x of h)s+=PIPS[x];return s};
+function moves(hand,ends){const r=[];if(!ends){for(const id of hand)r.push({id,side:-1});return r}
+const[l,rr]=ends;for(const id of hand){const ml=has(id,l),mr=has(id,rr);if(ml)r.push({id,side:0});if(mr&&!(ml&&l===rr))r.push({id,side:1})}return r}
+function play(ends,id,side){const[a,b]=T[id];if(side<0)return[a,b];const e=ends.slice(),v=e[side];e[side]=a===v?b:a;return e}
+function result(hs,dom){if(dom>=0)return{win:dom%2,pts:pipsOf(hs[(dom+1)%4])+pipsOf(hs[(dom+3)%4])};const t=[pipsOf(hs[0])+pipsOf(hs[2]),pipsOf(hs[1])+pipsOf(hs[3])];if(t[0]===t[1])return{win:-1,pts:0};const w=t[0]<t[1]?0:1;return{win:w,pts:t[1-w]}}
+function value(hs,dom,me){const r=result(hs,dom);return r.win<0?0:(r.win===me%2?1:-1)*(r.pts+BONUS)}
+const DEF={hw:.25,dw:1.5,kp:1.2,sw:1,kw:.8,nz:1.2};
+function choose(p,h,ends,ms,sig,pr){let best=ms[0],bs=-1e9;for(const m of ms){const[a,b]=T[m.id];let s=PIPS[m.id]*pr.hw+(a===b?pr.dw:0);
+if(m.side<0)s+=pr.kp*.5*Math.max(cnt(h,a,m.id),cnt(h,b,m.id));else{const lv=ends[m.side]===a?b:a;s+=pr.kp*cnt(h,lv,m.id);if(sig[(p+2)%4]===lv)s+=pr.sw;if(sig[(p+1)%4]===lv||sig[(p+3)%4]===lv)s-=pr.kw}
+s+=Math.random()*pr.nz;if(s>bs){bs=s;best=m}}return best}
+function rollout(hs,ends,turn,sig,prm,me){let passes=0;
+while(true){const h=hs[turn],ms=moves(h,ends);if(!ms.length){if(++passes>=4)return value(hs,-1,me);turn=(turn+1)%4;continue}
+passes=0;const m=ms.length===1?ms[0]:choose(turn,h,ends,ms,sig,prm[turn]);ends=play(ends,m.id,m.side);h.splice(h.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];
+if(!h.length)return value(hs,turn,me);turn=(turn+1)%4}}
+const learner={K:'domino.profile.v1',keys:['hands','hO','hY','sO','sY','kO','kY','dO','dY','lN','lH'],
+load(){try{this.d=JSON.parse(localStorage.getItem(this.K))}catch(e){}if(!this.d)this.reset(false)},
+reset(save=true){this.d={};for(const k of this.keys)this.d[k]=0;if(save)this.save()},
+save(){localStorage.setItem(this.K,JSON.stringify(this.d))},
+r(y,o){return(this.d[y]+1)/(this.d[o]+2)},
+aggr(){return this.r('hY','hO')},sup(){return this.r('sY','sO')},kill(){return this.r('kY','kO')},dbl(){return this.r('dY','dO')},rel(){return this.r('lH','lN')},
+role(){if(this.d.sO<3)return'eq';const s=this.sup();return s>.58?'mando':s<.42?'apoyo':'eq'},
+endHand(g){const d=this.d;for(const k of this.keys)d[k]*=.97;d.hands++;
+const diff=f=>f.some(x=>x)&&f.some(x=>!x);
+for(const r of g.log){const p=r.opts.map(o=>PIPS[o.id]);if(Math.max(...p)>Math.min(...p)){d.hO++;if(p[r.ci]===Math.max(...p))d.hY++}
+if(r.ps>=0){const f=r.opts.map(o=>o.e.includes(r.ps));if(diff(f)){d.sO++;if(f[r.ci])d.sY++}}
+if(r.os>=0&&r.ends&&r.ends.includes(r.os)){const f=r.opts.map(o=>!o.e.includes(r.os));if(diff(f)){d.kO++;if(f[r.ci])d.kY++}}
+const f=r.opts.map(o=>T[o.id][0]===T[o.id][1]);if(diff(f)){d.dO++;if(f[r.ci])d.dY++}}
+if(g.lead&&g.lead.p===0&&!g.lead.forced){d.lN++;const[a,b]=T[g.lead.id];if(Math.max(cnt(g.init[0],a),cnt(g.init[0],b))>=3)d.lH++}
+this.save()}};
+class Brain{constructor(s){this.s=s;this.reset()}
+reset(){this.void=[0,0,0,0];this.w=[0,1,2,3].map(()=>Array(7).fill(1));this.sig=[-1,-1,-1,-1]}
+human(){return this.s===2&&!G.auto}
+rel(p){return p===(this.s+2)%4&&this.human()?learner.rel():.5}
+see(p,id,side,before,after){this.sig[p]=after[side<0?0:side];if(p===this.s)return;const r=this.rel(p),[a,b]=T[id];
+if(side<0){if(a===b)this.w[p][a]*=1+1.4*r;else{this.w[p][a]*=1+.6*r;this.w[p][b]*=1+.6*r}}else this.w[p][after[side]]*=1+.4*r}
+pass(p,ends){this.void[p]|=(1<<ends[0])|(1<<ends[1])}
+sample(g){const me=this.s,known=new Set([...g.hands[me],...g.played]),unk=[];for(let i=0;i<28;i++)if(!known.has(i))unk.push(i);
+const others=[0,1,2,3].filter(p=>p!==me),cap0=others.map(p=>g.hands[p].length);
+const ok=(p,t)=>!(this.void[p]&((1<<T[t][0])|(1<<T[t][1])));
+for(let att=0;att<40;att++){for(let i=unk.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[unk[i],unk[j]]=[unk[j],unk[i]]}
+const ord=unk.slice().sort((x,y)=>others.filter(p=>ok(p,x)).length-others.filter(p=>ok(p,y)).length);
+const cap=cap0.slice(),res=[[],[],[],[]];let fail=false;
+for(const t of ord){let tot=0;const ws=others.map((p,i)=>{const v=cap[i]>0&&ok(p,t)?this.w[p][T[t][0]]*this.w[p][T[t][1]]:0;tot+=v;return v});
+if(!tot){fail=true;break}let x=Math.random()*tot,i=0;while(x>ws[i]){x-=ws[i];i++}res[others[i]].push(t);cap[i]--}
+if(!fail)return res}
+const res=[[],[],[],[]];let k=0;others.forEach((p,i)=>{for(let c=0;c<cap0[i];c++)res[p].push(unk[k++])});return res}
+role(){return this.human()?learner.role():'eq'}
+prms(){const prm=[0,1,2,3].map(()=>DEF);if(this.human())prm[0]={hw:.05+learner.aggr()*.6,dw:.5+learner.dbl()*2,kp:1.2,sw:learner.sup()*2.2,kw:learner.kill()*1.6,nz:1.6};return prm}
+bonus(m,g,h){const[a,b]=T[m.id];if(m.side<0)return .8*Math.max(cnt(h,a,m.id),cnt(h,b,m.id))+(a===b?1:0);
+const lv=play(g.ends,m.id,m.side)[m.side],role=this.role(),p2=(this.s+2)%4;
+if(role==='apoyo'){const w=this.w[p2],ps=this.sig[p2]>=0?this.sig[p2]:w.indexOf(Math.max(...w));return lv===ps?2.5:0}
+if(role==='mando')return .8*cnt(h,lv,m.id);return 0}
+decide(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);if(ms.length===1)return ms[0];
+const tot=new Float64Array(ms.length),prm=this.prms(),t0=performance.now();let n=0;
+while(n<900&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h;
+for(let i=0;i<ms.length;i++){const m=ms[i],hs=d.map(x=>x.slice()),e=play(g.ends,m.id,m.side);hs[me].splice(hs[me].indexOf(m.id),1);const sg=this.sig.slice();sg[me]=e[m.side<0?0:m.side];
+tot[i]+=hs[me].length?rollout(hs,e,(me+1)%4,sg,prm,me):value(hs,me,me)}n++}
+let bi=0,bv=-1e9;ms.forEach((m,i)=>{const v=tot[i]/n+this.bonus(m,g,h);if(v>bv){bv=v;bi=i}});return ms[bi]}}
+const G={gen:0,scores:[0,0],handNo:0,lastWinner:-1,auto:false,hands:[[],[],[],[]],ends:null,played:[],playable:null,reveal:false};
+const brains=[0,1,2,3].map(s=>new Brain(s));
+const R={tweens:[],meshes:[],ghosts:[]};
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
+const PL=[[],[[1,1]],[[0,0],[2,2]],[[0,0],[1,1],[2,2]],[[0,0],[2,0],[0,2],[2,2]],[[0,0],[2,0],[1,1],[0,2],[2,2]],[[0,0],[0,1],[0,2],[2,0],[2,1],[2,2]]];
+function faceTex(a,b){return canvasTex(256,128,(c,w,h)=>{const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#fbf7ec');g.addColorStop(1,'#ece4d0');c.fillStyle=g;c.fillRect(0,0,w,h);
+c.fillStyle='#7d725d';c.fillRect(126,12,4,104);
+[a,b].forEach((v,k)=>{for(const[gx,gy]of PL[v]){const x=k*128+30+gx*34,y=30+gy*34,rg=c.createRadialGradient(x-3,y-3,1,x,y,12);rg.addColorStop(0,'#555');rg.addColorStop(1,'#0a0a0a');c.fillStyle=rg;c.beginPath();c.arc(x,y,11,0,7);c.fill()}});
+c.fillStyle='#c9a24a';c.beginPath();c.arc(128,64,7,0,7);c.fill()})}
+function boxGeo(){const s=new THREE.Shape(),w=L-.1,h=W-.1,r=.12,x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+const g=new THREE.ExtrudeGeometry(s,{depth:H-.1,bevelEnabled:true,bevelThickness:.05,bevelSize:.05,bevelSegments:3,curveSegments:6});g.rotateX(-Math.PI/2);g.translate(0,-(H-.1)/2,0);g.computeVertexNormals();return g}
+function initScene(){const r=R.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.outputEncoding=THREE.sRGBEncoding;$('scene').appendChild(r.domElement);
+const sc=R.scene=new THREE.Scene();R.camera=new THREE.PerspectiveCamera(40,1,.1,300);
+sc.add(new THREE.HemisphereLight(0xfff4e0,0x3a2414,.6));const dl=new THREE.DirectionalLight(0xfff1dc,.95);dl.position.set(9,30,12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);Object.assign(dl.shadow.camera,{left:-22,right:22,top:20,bottom:-20,near:5,far:70});dl.shadow.bias=-.0005;sc.add(dl);
+const sp=new THREE.SpotLight(0xffe2b0,.5,80,.6,.6);sp.position.set(0,26,0);sc.add(sp);
+const felt=canvasTex(1024,820,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,40,w/2,h/2,w*.62);g.addColorStop(0,'#249157');g.addColorStop(1,'#0c4528');c.fillStyle=g;c.fillRect(0,0,w,h);
+for(let i=0;i<26000;i++){c.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?40:255},0,${Math.random()*.05})`;c.fillRect(Math.random()*w,Math.random()*h,2,2)}
+c.strokeStyle='#e8c56a55';c.lineWidth=5;c.beginPath();c.ellipse(w/2,h/2,190,150,0,0,7);c.stroke();c.lineWidth=2;c.beginPath();c.ellipse(w/2,h/2,175,135,0,0,7);c.stroke();
+c.strokeStyle='#e8c56a33';c.lineWidth=3;c.strokeRect(30,30,w-60,h-60)});
+const fm=new THREE.Mesh(new THREE.PlaneGeometry(34,27),new THREE.MeshStandardMaterial({map:felt,roughness:.95}));fm.rotation.x=-Math.PI/2;fm.receiveShadow=true;sc.add(fm);
+const wood=canvasTex(512,128,(c,w,h)=>{c.fillStyle='#6b3d1f';c.fillRect(0,0,w,h);for(let i=0;i<60;i++){c.strokeStyle=`rgba(${30+Math.random()*60},${15+Math.random()*25},5,${.25+Math.random()*.3})`;c.lineWidth=1+Math.random()*3;c.beginPath();const y=Math.random()*h;c.moveTo(0,y);for(let x=0;x<=w;x+=32)c.lineTo(x,y+Math.sin(x*.02+i)*4);c.stroke()}});
+wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.repeat.set(4,1);const wm=new THREE.MeshStandardMaterial({map:wood,roughness:.5,metalness:.1});
+[[0,-14.2,36.8,1.4],[0,14.2,36.8,1.4],[-17.7,0,1.4,27],[17.7,0,1.4,27]].forEach(([x,z,w,d])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.1,d),wm);m.position.set(x,.25,z);m.castShadow=m.receiveShadow=true;sc.add(m)});
+const base=new THREE.Mesh(new THREE.BoxGeometry(38,3,30),wm);base.position.y=-1.8;sc.add(base);
+const fl=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshStandardMaterial({color:0x22160e,roughness:1}));fl.rotation.x=-Math.PI/2;fl.position.y=-12;sc.add(fl);
+[[-15.4,-12.2,0xf1c40f],[15.4,-12.2,0x27ae60],[15.4,12.2,0xe74c3c],[-15.4,12.2,0x2e86de]].forEach(([x,z,c])=>{const m=new THREE.Mesh(new THREE.CircleGeometry(1.1,40),new THREE.MeshStandardMaterial({color:c,roughness:.6}));m.rotation.x=-Math.PI/2;m.position.set(x,.01,z);m.receiveShadow=true;sc.add(m)});
+[[0,12.4,19,2.6,0x2e6fc4],[0,-12.4,17,2.4,0x2e6fc4],[15.4,0,2.4,17,0xc0392b],[-15.4,0,2.4,17,0xc0392b]].forEach(([x,z,w,d,c])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,.05,d),new THREE.MeshStandardMaterial({color:c,roughness:.7,transparent:true,opacity:.45}));m.position.set(x,.02,z);m.receiveShadow=true;sc.add(m)});
+const bg=boxGeo(),fg=new THREE.PlaneGeometry(L-.14,W-.14);fg.rotateX(-Math.PI/2);const kg=new THREE.PlaneGeometry(L-.18,W-.18);kg.rotateX(Math.PI/2);
+const back=canvasTex(256,128,(c,w,h)=>{c.fillStyle='#7a1f1f';c.fillRect(0,0,w,h);c.strokeStyle='#e8c56a';c.lineWidth=4;c.strokeRect(12,12,w-24,h-24);c.fillStyle='#e8c56a';c.beginPath();c.moveTo(128,34);c.lineTo(158,64);c.lineTo(128,94);c.lineTo(98,64);c.closePath();c.fill()});
+const km=new THREE.MeshStandardMaterial({map:back,roughness:.5});
+T.forEach(([a,b],id)=>{const g=new THREE.Group(),body=new THREE.Mesh(bg,new THREE.MeshStandardMaterial({color:0xf3eddc,roughness:.32,metalness:.04}));body.castShadow=body.receiveShadow=true;
+const face=new THREE.Mesh(fg,new THREE.MeshStandardMaterial({map:faceTex(a,b),roughness:.38}));face.position.y=H/2+.004;const bk=new THREE.Mesh(kg,km);bk.position.y=-H/2-.004;
+g.add(body,face,bk);g.userData={id,body,face};sc.add(g);R.meshes[id]=g});
+for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THREE.MeshStandardMaterial({color:0xf6c453,transparent:true,opacity:.75,emissive:0xb07800}));m.visible=false;sc.add(m);R.ghosts.push(m)}
+R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
+r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
+addEventListener('resize',resize);resize();animate()}
+function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const po=$('panel').classList.contains('off')||w<800?0:150;if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
+const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
+const Q_HUMAN=qBasis(V(0,.436,-.9),V(0,.9,.436));
+const qStand=f=>qBasis(V(0,1,0),f);
+function tween(m,pos,q,dur=380,arc=0){R.tweens=R.tweens.filter(t=>t.m!==m);R.tweens.push({m,p0:m.position.clone(),p1:pos,q0:m.quaternion.clone(),q1:q,t0:performance.now(),dur:dur*SPEED,arc})}
+function animate(){requestAnimationFrame(animate);const now=performance.now();R.tweens=R.tweens.filter(t=>{let k=Math.min(1,(now-t.t0)/t.dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+t.m.position.lerpVectors(t.p0,t.p1,e);t.m.position.y+=Math.sin(Math.PI*e)*t.arc;t.m.quaternion.copy(t.q0).slerp(t.q1,e);return k<1});
+R.renderer.render(R.scene,R.camera);placeLabels()}
+function layoutHands(){for(let p=0;p<4;p++){const h=G.hands[p],n=h.length;h.forEach((id,i)=>{const o=i-(n-1)/2,m=R.meshes[id],u=m.userData;let pos,q;
+const pl=p===0&&G.playable&&G.playable.has(id);u.body.material.emissive.setHex(pl?(G.hint===id?0x5a4000:0x2a1c00):0);u.face.material.color.setHex(p===0&&G.playable&&!pl?0x8f8a80:0xffffff);
+if(G.reveal){const s=p%2?1.15:1.25;pos=[V(o*s,H/2,12.3),V(15.3,H/2,-o*s),V(o*s,H/2,-12.3),V(-15.3,H/2,o*s)][p];q=qFlat(p%2?0:Math.PI/2)}
+else if(p===0){pos=V(o*1.3,.65+(pl?.45:0)+(G.hint===id?.35:0),12.6);q=Q_HUMAN}
+else{const s=1.12;pos=[null,V(15.3,L/2,-o*s),V(o*s,L/2,-12.3),V(-15.3,L/2,o*s)][p];q=qStand([null,V(1,0,0),V(0,0,-1),V(-1,0,0)][p])}
+tween(m,pos,q,420,0)})}}
+const rotOf=(dx,dz)=>-Math.atan2(dz,dx);
+function layout(arm,id,match){const[a,b]=T[id],dbl=a===b,flip=match!==a?Math.PI:0,{x,z,dx,dz,tz,pdx}=arm;
+if(dz===0){const ext=dbl?W:L;if(Math.abs(x+dx*(ext+GAP))>LIMIT){const sx=x+dx*W/2,sz=z-tz*W/2;return{x:sx,z:sz+tz*L/2,r:rotOf(0,tz)+flip,arm:{x:sx,z:sz+tz*(L+GAP),dx:0,dz:tz,tz,pdx:dx}}}
+return{x:x+dx*ext/2,z,r:rotOf(dx,0)+(dbl?Math.PI/2:flip),arm:{x:x+dx*(ext+GAP),z,dx,dz:0,tz,pdx}}}
+const nd=-pdx,sx=x-nd*W/2,sz=z+dz*W/2;return{x:sx+nd*L/2,z:sz,r:rotOf(nd,0)+flip,arm:{x:sx+nd*(L+GAP),z:sz,dx:nd,dz:0,tz,pdx}}}
+function boardSpot(id,side,before){if(side<0){const[a,b]=T[id],dbl=a===b,ext=dbl?W:L;return{x:0,z:0,r:dbl?Math.PI/2:0,arms:[{x:-ext/2-GAP,z:0,dx:-1,dz:0,tz:1,pdx:-1},{x:ext/2+GAP,z:0,dx:1,dz:0,tz:-1,pdx:1}]}}
+const s=layout(G.arms[side],id,before[side]),arms=G.arms.slice();arms[side]=s.arm;return{...s,arms}}
+function showGhosts(opts){opts.forEach((o,i)=>{const s=boardSpot(o.id,o.side,G.ends),g=R.ghosts[i];g.position.set(s.x,H/2+.05,s.z);g.rotation.set(0,s.r,0);g.visible=true;g.userData={move:o}})}
+function hideGhosts(){R.ghosts.forEach(g=>g.visible=false)}
+function pick(e){const b=R.renderer.domElement.getBoundingClientRect();R.ptr.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);R.ray.setFromCamera(R.ptr,R.camera);
+const vis=R.ghosts.filter(g=>g.visible),gh=R.ray.intersectObjects(vis);if(gh.length)return{ghost:gh[0].object};
+if(!G.playable)return null;const objs=[...G.playable].map(id=>R.meshes[id]),hit=R.ray.intersectObjects(objs,true);if(!hit.length)return null;let o=hit[0].object;while(o&&o.userData.id===undefined)o=o.parent;return o?{id:o.userData.id}:null}
+function onHover(e){const p=G.resolve&&pick(e);R.renderer.domElement.style.cursor=p?'pointer':'default'}
+function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();return}
+if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{showGhosts(opts);msg('Elige en qué extremo colocarla')}}
+function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=null;hideGhosts();r(m)}
+function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');return new Promise(r=>G.resolve=r)}
+function msg(t){$('msg').textContent=t}
+const ANCH=[V(-7.6,.5,12.6),V(15.3,.5,6.6),V(6.6,.5,-12.3),V(-15.3,.5,-6.6)];
+function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
+function placeLabels(){const w=innerWidth,h=innerHeight;ANCH.forEach((a,p)=>{const el=$('lab'+p);if(!el)return;const v=a.clone().project(R.camera);el.style.left=Math.min(w-60,Math.max(60,(v.x+1)/2*w))+'px';el.style.top=Math.min(h-20,Math.max(20,(1-v.y)/2*h))+'px'})}
+function updLabels(){for(let p=0;p<4;p++){$('cn'+p).textContent=G.hands[p].length+' fichas';$('lab'+p).classList.toggle('on',G.turn===p&&!G.reveal)}}
+function bubble(p,t){const b=$('bub'+p);b.textContent=t;b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),1300*SPEED)}
+function updScore(){$('s0').textContent=G.scores[0];$('s1').textContent=G.scores[1];$('hand').textContent=`Mano ${G.handNo} · partida a ${TARGET}`}
+function updPanel(){const d=learner.d,n=Math.round(d.hands),pc=x=>Math.round(x*100);
+const bars=[['Agresividad (suelta gordas)',learner.aggr(),d.hO],['Apoyo a su pareja',learner.sup(),d.sO],['Defensa (tapa al rival)',learner.kill(),d.kO],['Fiabilidad de su salida',learner.rel(),d.lN],['Juega dobles pronto',learner.dbl(),d.dO]];
+const tags=[];if(n<3)tags.push('Aún te está conociendo');else{const a=learner.aggr(),s=learner.sup(),k=learner.kill(),r=learner.rel();
+if(d.hO>=4)tags.push(a>.6?'Agresivo':a<.4?'Conservador':'Equilibrado con las gordas');if(d.sO>=3)tags.push(s>.58?'Colaborador':s<.42?'Va a lo suyo':'Apoyo variable');if(d.kO>=3&&k>.6)tags.push('Defensivo');if(d.lN>=2)tags.push(r>.6?'Señaliza con la salida':r<.4?'Salida poco fiable':'Salida ambigua')}
+$('prof').innerHTML=bars.map(([t,v,o])=>`<div class="bar"><div><span>${t}</span><span>${o<1?'—':pc(v)+'%'}</span></div><i><u style="width:${o<1?0:pc(v)}%"></u></i></div>`).join('')+`<div class="tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div><p style="margin-top:8px;opacity:.7;font-size:12px">Basado en ${n} manos observadas.</p>`;
+const role=learner.role();$('role').innerHTML=G.auto?'Modo espectador: no aprende mientras la IA juega por ti.':role==='mando'?'<b>Juego de mando.</b> Como tú sueles mantener sus números, él lleva la iniciativa con su palo fuerte.':role==='apoyo'?'<b>Juego de apoyo.</b> Como tú vas a lo tuyo, él refuerza tus números y defiende.':'<b>Juego equilibrado.</b> Lee tu salida y tus pases, y ajusta según vaya conociéndote.';
+const st=stats();$('stats').textContent=`Partidas: ${st.w} ganadas · ${st.l} perdidas`}
+function stats(add){let s;try{s=JSON.parse(localStorage.getItem('domino.stats.v1'))}catch(e){}s=s||{w:0,l:0};if(add){s[add]++;localStorage.setItem('domino.stats.v1',JSON.stringify(s))}return s}
+function newMatch(){G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
+async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
+const deck=[...Array(28).keys()];for(let i=27;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}
+G.hands=[0,1,2,3].map(p=>deck.slice(p*7,p*7+7).sort((x,y)=>x-y));G.init=G.hands.map(h=>h.slice());
+Object.assign(G,{ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null,reveal:false,playable:null,hint:null,arms:null});
+brains.forEach(b=>b.reset());R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.3,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)));m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
+if(G.lastWinner<0){G.turn=G.hands.findIndex(h=>h.includes(27));G.forced=27}else{G.turn=G.lastWinner;G.forced=null}
+updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900);if(gen!==G.gen)return;
+msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;
+while(true){if(gen!==G.gen)return;const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
+if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
+let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m)}else{if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(650);if(gen!==G.gen)return;m=brains[p].decide(G)}
+doPlay(p,m);await sleep(480);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
+function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
+function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
+if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
+brains.forEach(b=>b.see(p,m.id,m.side,before,G.ends));tween(R.meshes[m.id],V(spot.x,H/2,spot.z),qFlat(spot.r),520,2.2);layoutHands();updLabels();
+const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`)}
+async function endHand(dom){const r=result(G.hands,dom);G.reveal=true;G.turn=-1;layoutHands();updLabels();
+if(r.win>=0)G.scores[r.win]+=r.pts;
+if(dom>=0)G.lastWinner=dom;else if(r.win>=0){const a=r.win,b=a+2;G.lastWinner=pipsOf(G.hands[a])<=pipsOf(G.hands[b])?a:b}else G.lastWinner=(G.starter+1)%4;
+if(!G.auto)learner.endHand(G);updScore();
+const over=G.scores.some(s=>s>=TARGET);let title=dom>=0?`¡Dominó de ${NAMES[dom]}!`:'¡Tranque!';
+const rows=[0,1,2,3].map(p=>`<tr><td>${NAMES[p]}</td><td>${G.hands[p].map(id=>T[id].join('|')).join('  ')||'—'}</td><td>${pipsOf(G.hands[p])} pts</td></tr>`).join('');
+let body=`<table>${rows}</table><p>${r.win<0?'Empate a puntos: nadie suma.':`<b>${r.win===0?'Nosotros':'Ellos'}</b> sumáis ${r.pts} puntos.`}</p>`;
+if(!G.auto&&learner.d.hands>=1)body+=`<p style="opacity:.8">Tu compañero ha actualizado lo que sabe de tu forma de jugar.</p>`;
+if(over){const won=G.scores[0]>=TARGET;stats(won?'w':'l');title=won?'🏆 ¡Ganáis la partida!':'Perdéis la partida';body+=`<p>Resultado final: ${G.scores[0]} – ${G.scores[1]}</p>`}
+updPanel();await sleep(1100);showModal(title,body,over?'Nueva partida':'Siguiente mano',over?newMatch:startHand)}
+function showModal(t,b,btn,fn){$('mt').innerHTML=t;$('mb').innerHTML=b;$('mok').textContent=btn;$('mok').onclick=fn;$('modal').classList.remove('hidden')}
+const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble seis</b>.</p><ul>
+<li>4 jugadores en 2 parejas: tú y tu compañero (enfrente) contra los rivales de los lados.</li>
+<li>7 fichas por jugador, sin pozo. Se juega en sentido antihorario (hacia la derecha).</li>
+<li>Primera mano: sale quien tiene el 6|6 y debe jugarlo. Después sale quien ganó la mano anterior, con la ficha que quiera.</li>
+<li>Si puedes jugar, debes hacerlo; si no, pasas.</li>
+<li>Dominó: quien se queda sin fichas gana la mano y su pareja suma los puntos de la pareja rival.</li>
+<li>Tranque (nadie puede jugar): gana la pareja con menos puntos y suma los de la rival; si empatan, nadie suma.</li>
+<li>Gana la primera pareja que llega a ${TARGET} puntos.</li></ul>
+<p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
+function init(){learner.load();buildLabels();initScene();updPanel();
+$('new').onclick=newMatch;$('rules').onclick=()=>{const hid=$('modal').classList.contains('hidden'),prev=[$('mt').innerHTML,$('mb').innerHTML,$('mok').textContent,$('mok').onclick];showModal('Reglas',RULES,'Cerrar',()=>{if(hid)$('modal').classList.add('hidden');else showModal(...prev)})};
+$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
+$('speed').onchange=e=>SPEED=+e.target.value;
+$('auto').onchange=e=>{G.auto=e.target.checked;updPanel();if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
+$('hint').onclick=()=>{if(!G.resolve)return;const m=brains[0].decide(G,300);G.hint=m.id;layoutHands();const[a,b]=T[m.id];msg(`Pista: juega ${a}|${b}${m.side<0?'':' sobre el '+G.ends[m.side]}`)};
+if(innerWidth<800)$('panel').classList.add('off');resize();
+showModal('Dominó 3D por parejas',RULES,'Empezar',newMatch)}
+init();

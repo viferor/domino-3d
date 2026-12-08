@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dominó 3D por parejas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="scene"></div>
+<div id="labels"></div>
+<header id="top">
+<div class="score us"><span>Nosotros</span><b id="s0">0</b></div>
+<div id="info"><div id="hand">Mano 1</div><div id="msg">Cargando…</div></div>
+<div class="score them"><span>Ellos</span><b id="s1">0</b></div>
+</header>
+<aside id="panel">
+<h2>Tu compañero IA</h2>
+<p id="role"></p>
+<h3>Lo que ha aprendido de ti</h3>
+<div id="prof"></div>
+<p id="stats"></p>
+<button id="reset" class="ghost">Olvidar lo aprendido</button>
+</aside>
+<nav id="controls">
+<button id="hint">💡 Pista</button>
+<button id="new">Nueva partida</button>
+<button id="rules">Reglas</button>
+<button id="ptoggle">🧠</button>
+<label><input type="checkbox" id="auto"> La IA juega por mí</label>
+<select id="speed"><option value="1.6">Lento</option><option value="1" selected>Normal</option><option value="0.45">Rápido</option></select>
+</nav>
+<div id="modal" class="hidden"><div class="card"><h2 id="mt"></h2><div id="mb"></div><button id="mok">Continuar</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
