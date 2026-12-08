@@ -1,5 +1,5 @@
 'use strict';
-const L=2.6,W=1.3,H=0.46,GAP=0.07,LIMIT=10.8,TARGET=100,BONUS=20;
+const L=2.6,W=1.3,H=0.46,GAP=0.07,LIMIT=10.8,BONUS=20;let TARGET=+(localStorage.getItem('domino.target')||100);
 const T=[];for(let a=0;a<7;a++)for(let b=a;b<7;b++)T.push([a,b]);
 const PIPS=T.map(t=>t[0]+t[1]);
 const NAMES=['Tú','Rival Este','Compañero','Rival Oeste'];
@@ -66,7 +66,7 @@ while(n<900&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h
 for(let i=0;i<ms.length;i++){const m=ms[i],hs=d.map(x=>x.slice()),e=play(g.ends,m.id,m.side);hs[me].splice(hs[me].indexOf(m.id),1);const sg=this.sig.slice();sg[me]=e[m.side<0?0:m.side];
 tot[i]+=hs[me].length?rollout(hs,e,(me+1)%4,sg,prm,me):value(hs,me,me)}n++}
 this.n=n;this.anal=ms.map((m,i)=>({m,v:tot[i]/n,b:this.bonus(m,g,h)})).sort((x,y)=>y.v+y.b-x.v-x.b);return this.anal[0].m}}
-const G={paused:false,tutor:false,step:false,lastExpl:'',gen:0,scores:[0,0],handNo:0,lastWinner:-1,auto:false,hands:[[],[],[],[]],ends:null,played:[],playable:null,reveal:false};
+const G={undo:[],place:{},phase:'play',menu:false,paused:false,tutor:false,step:false,lastExpl:'',gen:0,scores:[0,0],handNo:0,lastWinner:-1,auto:false,hands:[[],[],[],[]],ends:null,played:[],playable:null,reveal:false};
 const brains=[0,1,2,3].map(s=>new Brain(s));
 const R={tweens:[],meshes:[],ghosts:[]};
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
@@ -115,8 +115,8 @@ t.m.position.lerpVectors(t.p0,t.p1,e);t.m.position.y+=Math.sin(Math.PI*e)*t.arc;
 R.renderer.render(R.scene,R.camera);placeLabels()}
 function layoutHands(){for(let p=0;p<4;p++){const h=G.hands[p],n=h.length;h.forEach((id,i)=>{const o=i-(n-1)/2,m=R.meshes[id],u=m.userData;let pos,q;
 const pl=p===0&&G.playable&&G.playable.has(id);u.body.material.emissive.setHex(pl?(G.hint===id?0x5a4000:0x2a1c00):0);u.face.material.color.setHex(p===0&&G.playable&&!pl?0x8f8a80:0xffffff);
-if(G.reveal){const s=p%2?1.45:1.6;pos=[V(o*s,H/2,12.3),V(15.3,H/2,-o*s),V(o*s,H/2,-12.3),V(-15.3,H/2,o*s)][p];q=qFlat(p%2?0:Math.PI/2)}
-else if(p===0){pos=V(o*1.72,.8+(pl?.5:0)+(G.hint===id?.4:0),12.6);q=Q_HUMAN}
+if(G.reveal){const s=p%2?1.45:1.6;pos=[V(o*s,H/2,11.4),V(15.3,H/2,-o*s),V(o*s,H/2,-12.3),V(-15.3,H/2,o*s)][p];q=qFlat(p%2?0:Math.PI/2)}
+else if(p===0){pos=V(o*1.72,1.75+(pl?.5:0)+(G.hint===id?.4:0),11.3);q=Q_HUMAN}
 else{const s=1.45;pos=[null,V(15.3,L/2,-o*s),V(o*s,L/2,-12.3),V(-15.3,L/2,o*s)][p];q=qStand([null,V(1,0,0),V(0,0,-1),V(-1,0,0)][p])}
 tween(m,pos,q,420,0)})}}
 const rotOf=(dx,dz)=>-Math.atan2(dz,dx);
@@ -201,38 +201,79 @@ if(priv){const top=an.slice(0,4);h+=`<h4>Valoración de las opciones</h4><ul>${t
 else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se deduce de la mesa.</p>`;
 const k=r.find(x=>x.s>0);if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`}
 return h}
-async function waitPause(gen){if(!G.paused)return;if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while(G.paused&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
-function setPause(v){G.paused=v;$('pause').textContent=v?'▶ Seguir':'⏸ Pausa';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
+async function waitPause(gen){if(!G.paused&&!G.menu)return;if(G.paused)if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while((G.paused||G.menu)&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
+function setPause(v){G.paused=v;$('pause').textContent=v?'▶ Reanudar':'⏸ Pausa';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
 
-function newMatch(){G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
+const LOG={a:[],open:false};
+function log(type,t){LOG.a.push({h:new Date().toLocaleTimeString(),type,t:String(t)});if(LOG.a.length>400)LOG.a.shift();try{localStorage.setItem('domino.log',JSON.stringify(LOG.a))}catch(_){}if(type==='error')msg('⚠️ Error: revisa el registro (menú)');if(LOG.open)showLog()}
+addEventListener('error',e=>log('error',`${e.message} (${(e.filename||'').split('/').pop()}:${e.lineno})`));
+addEventListener('unhandledrejection',e=>log('error','Promesa: '+(e.reason&&e.reason.stack||e.reason)));
+function showLog(){LOG.open=true;const ic={error:'⚠️',mano:'🏁',juego:'•',sistema:'⚙️'};
+showModal('📜 Registro',`<div class="log">${LOG.a.slice(-200).map(e=>`<div class="l-${e.type}"><small>${e.h}</small> ${ic[e.type]||''} ${e.t.replace(/</g,'&lt;')}</div>`).join('')||'<p>Vacío.</p>'}</div><div class="mrow"><button id="lcopy">Copiar</button><button id="lclear">Borrar</button><button id="lback">Volver</button></div>`,null);
+const box=document.querySelector('.log');if(box)box.scrollTop=box.scrollHeight;
+$('lcopy').onclick=()=>{const t=LOG.a.map(e=>`${e.h} [${e.type}] ${e.t}`).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('lcopy').textContent='¡Copiado!',()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('lcopy').textContent='¡Copiado!'})};
+$('lclear').onclick=()=>{LOG.a=[];localStorage.removeItem('domino.log');showLog()};$('lback').onclick=()=>{LOG.open=false;openMenu()}}
+let SND=localStorage.getItem('domino.sound')!=='0',AC;
+function sfx(f=320,d=.05,type='triangle'){if(!SND)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+d+.05);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+d+.1);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.12)}catch(e){}}
+function updCounter(){const el=$('counter');if(!el)return;let h='';for(let n=0;n<7;n++){let pl=0,mine=0;for(let i=0;i<28;i++)if(has(i,n)){if(G.played.includes(i))pl++;else if(G.hands[0].includes(i))mine++}
+h+=`<div class="crow"><b>${n}</b><span>${'<i class="cp"></i>'.repeat(pl)}${'<i class="cm"></i>'.repeat(mine)}${'<i></i>'.repeat(7-pl-mine)}</span><small>${7-pl-mine} fuera</small></div>`}
+el.innerHTML=h+'<p class="small"><i class="cp"></i> jugadas · <i class="cm"></i> en tu mano · <i></i> en manos ajenas</p>'}
+const SK=['hands','init','ends','played','passes','sig','log','lead','arms','turn','forced','starter','scores','handNo','lastWinner','place'];
+function snap(){const g={};for(const k of SK)g[k]=G[k];return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig}))})}
+function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now()}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
+function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);s.b.forEach((x,i)=>Object.assign(brains[i],x));
+R.meshes.forEach(m=>{m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
+for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),350,0)}
+layoutHands();updScore();updLabels();updCounter();runLoop(gen)}
+function undo(){const u=G.undo||[];if(G.resolve?u.length<2:!u.length)return msg('No hay jugadas tuyas que deshacer en esta mano');if(G.resolve)u.pop();log('juego','↶ Deshacer jugada');sfx(500,.04);restore(u.pop());$('coach').classList.add('hidden');resize()}
+function resumeSaved(){let d;try{d=JSON.parse(localStorage.getItem('domino.save'))}catch(e){}if(!d)return newMatch();log('sistema','Partida reanudada');
+if(d.phase==='end'){G.gen++;Object.assign(G,JSON.parse(d.s).g);startHand()}else{G.undo=[];restore(d.s)}}
+function clearBoard(){R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.4,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)))})}
+function confirmBox(t,fn){showModal('¿Seguro?',`<p>${t}</p><div class="mrow"><button id="cy">Sí</button><button id="cn">No</button></div>`,null);$('cy').onclick=fn;$('cn').onclick=openMenu}
+const inGame=()=>G.handNo>0&&!G.scores.some(s=>s>=TARGET);
+function cancelMatch(){G.gen++;Object.assign(G,{resolve:null,playable:null,paused:false,menu:false,handNo:0,scores:[0,0],hands:[[],[],[],[]],played:[],ends:null,turn:-1,lastWinner:-1});setPause(false);localStorage.removeItem('domino.save');hideGhosts();clearBoard();updScore();updLabels();updCounter();$('coach').classList.add('hidden');resize();log('sistema','Partida cancelada');msg('Partida cancelada');startScreen()}
+function startScreen(){const sv=localStorage.getItem('domino.save');showModal('Dominó 3D por parejas',`<p>Dominó por parejas estilo español/latino. Tu compañero IA aprende tu forma de jugar y el tutor te enseña.</p><div class="menu">${sv?'<button id="m_res">▶ Reanudar partida guardada</button>':''}<button id="m_new">🆕 Nueva partida</button><button id="m_rules">📖 Reglas</button></div>`,null);
+if(sv)$('m_res').onclick=resumeSaved;$('m_new').onclick=newMatch;$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',startScreen)}
+function closeMenu(){G.menu=false;$('modal').classList.add('hidden')}
+function openMenu(){if(!G.handNo)return startScreen();G.menu=true;LOG.open=false;
+showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
+<h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div>`,null);
+$('m_res').onclick=()=>{closeMenu();setPause(false)};$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
+$('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;
+$('o_auto').onchange=e=>{G.auto=e.target.checked;updPanel();log('sistema',G.auto?'La IA juega por ti':'Vuelves a jugar tú');if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
+$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
+$('o_tgt').onchange=e=>{TARGET=+e.target.value;localStorage.setItem('domino.target',TARGET);updScore()};
+$('o_forget').onclick=()=>{learner.reset();updPanel();$('o_forget').textContent='Perfil borrado'}}
+
+function newMatch(){G.menu=false;setPause(false);log('sistema',`Nueva partida a ${TARGET} puntos`);G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
 const deck=[...Array(28).keys()];for(let i=27;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}
 G.hands=[0,1,2,3].map(p=>deck.slice(p*7,p*7+7).sort((x,y)=>x-y));G.init=G.hands.map(h=>h.slice());
-Object.assign(G,{ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null,reveal:false,playable:null,hint:null,arms:null});
+Object.assign(G,{ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null,reveal:false,playable:null,hint:null,arms:null,place:{},menu:false});
 brains.forEach(b=>b.reset());R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.3,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)));m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 if(G.lastWinner<0){G.turn=G.hands.findIndex(h=>h.includes(27));G.forced=27}else{G.turn=G.lastWinner;G.forced=null}
 updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900);if(gen!==G.gen)return;
-msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;
-while(true){if(gen!==G.gen)return;const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
-if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
-doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}
+msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
+async function runLoop(gen){try{while(true){if(gen!==G.gen)return;G.phase='play';saveGame();updCounter();const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
+if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
+let m;if(p===0&&!G.auto){G.undo.push(snap());m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
+doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}catch(e){log('error','Error en la partida: '+(e.stack||e))}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
 if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
-brains.forEach(b=>b.see(p,m.id,m.side,before,G.ends));tween(R.meshes[m.id],V(spot.x,H/2,spot.z),qFlat(spot.r),520,2.2);layoutHands();updLabels();
+brains.forEach(b=>b.see(p,m.id,m.side,before,G.ends));G.place[m.id]={x:spot.x,z:spot.z,r:spot.r};setTimeout(()=>sfx(260+Math.random()*60),480*SPEED);log('juego',`${NAMES[p]} juega ${T[m.id].join('|')}${m.side<0?' (salida)':' sobre el '+before[m.side]}`);tween(R.meshes[m.id],V(spot.x,H/2,spot.z),qFlat(spot.r),520,2.2);layoutHands();updLabels();
 const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`)}
 async function endHand(dom){const r=result(G.hands,dom);G.reveal=true;G.turn=-1;layoutHands();updLabels();
 if(r.win>=0)G.scores[r.win]+=r.pts;
 if(dom>=0)G.lastWinner=dom;else if(r.win>=0){const a=r.win,b=a+2;G.lastWinner=pipsOf(G.hands[a])<=pipsOf(G.hands[b])?a:b}else G.lastWinner=(G.starter+1)%4;
-if(!G.auto)learner.endHand(G);updScore();
+G.undo=[];if(!G.auto)learner.endHand(G);updScore();updCounter();
 const over=G.scores.some(s=>s>=TARGET);let title=dom>=0?`¡Dominó de ${NAMES[dom]}!`:'¡Tranque!';
 const rows=[0,1,2,3].map(p=>`<tr><td>${NAMES[p]}</td><td>${G.hands[p].map(id=>T[id].join('|')).join('  ')||'—'}</td><td>${pipsOf(G.hands[p])} pts</td></tr>`).join('');
 let body=`<table>${rows}</table><p>${r.win<0?'Empate a puntos: nadie suma.':`<b>${r.win===0?'Nosotros':'Ellos'}</b> sumáis ${r.pts} puntos.`}</p>`;
 if(!G.auto&&learner.d.hands>=1)body+=`<p style="opacity:.8">Tu compañero ha actualizado lo que sabe de tu forma de jugar.</p>`;
 if(over){const won=G.scores[0]>=TARGET;stats(won?'w':'l');title=won?'🏆 ¡Ganáis la partida!':'Perdéis la partida';body+=`<p>Resultado final: ${G.scores[0]} – ${G.scores[1]}</p>`}
-updPanel();await sleep(1100);showModal(title,body,over?'Nueva partida':'Siguiente mano',over?newMatch:startHand)}
-function showModal(t,b,btn,fn){$('mt').innerHTML=t;$('mb').innerHTML=b;$('mok').textContent=btn;$('mok').onclick=fn;$('modal').classList.remove('hidden')}
+G.phase='end';if(over)localStorage.removeItem('domino.save');else saveGame();log('mano',`${title.replace(/<[^>]+>/g,'')} · ${G.scores[0]}-${G.scores[1]}`);sfx(660,.15,'sine');updPanel();await sleep(1100);showModal(title,body,over?'Nueva partida':'Siguiente mano',over?newMatch:startHand)}
+function showModal(t,b,btn,fn){if(t!=='📜 Registro')LOG.open=false;$('mt').innerHTML=t;$('mb').innerHTML=b;$('mok').style.display=btn?'':'none';$('mok').textContent=btn||'';$('mok').onclick=fn;$('modal').classList.remove('hidden')}
 const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble seis</b>.</p><ul>
 <li>4 jugadores en 2 parejas: tú y tu compañero (enfrente) contra los rivales de los lados.</li>
 <li>7 fichas por jugador, sin pozo. Se juega en sentido antihorario (hacia la derecha).</li>
@@ -240,14 +281,12 @@ const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble 
 <li>Si puedes jugar, debes hacerlo; si no, pasas.</li>
 <li>Dominó: quien se queda sin fichas gana la mano y su pareja suma los puntos de la pareja rival.</li>
 <li>Tranque (nadie puede jugar): gana la pareja con menos puntos y suma los de la rival; si empatan, nadie suma.</li>
-<li>Gana la primera pareja que llega a ${TARGET} puntos.</li></ul>
+<li>Gana la primera pareja que llega a los puntos elegidos (100 por defecto; se cambia en el menú).</li></ul><p><b>Atajos:</b> espacio = pausa/reanudar, U o Ctrl+Z = deshacer, H = pista, Esc = menú.</p>
 <p><b>Para aprender:</b> activa <b>🎓 Tutor</b> y te sugerirá una ficha en cada turno explicando por qué esa y no otra, y valorará tu jugada. Con <b>⏸ Pausa</b> o <b>Paso a paso</b> la partida se detiene y se explica la última jugada de la IA.</p><p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
-function init(){learner.load();buildLabels();initScene();updPanel();
-$('new').onclick=newMatch;$('rules').onclick=()=>{const hid=$('modal').classList.contains('hidden'),prev=[$('mt').innerHTML,$('mb').innerHTML,$('mok').textContent,$('mok').onclick];showModal('Reglas',RULES,'Cerrar',()=>{if(hid)$('modal').classList.add('hidden');else showModal(...prev)})};
-$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
+function init(){try{LOG.a=JSON.parse(localStorage.getItem('domino.log'))||[]}catch(e){}log('sistema','Juego iniciado');learner.load();buildLabels();initScene();updPanel();updCounter();
+$('menu').onclick=openMenu;$('undo').onclick=undo;$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
 const spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
-$('auto').onchange=e=>{G.auto=e.target.checked;updPanel();if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
-if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();
-showModal('Dominó 3D por parejas',RULES,'Empezar',newMatch)}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key===' '){e.preventDefault();setPause(!G.paused)}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)||e.key==='u')undo();else if(e.key==='Escape')$('modal').classList.contains('hidden')?openMenu():G.menu&&closeMenu();else if(e.key==='h')$('hint').click()});
+if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();startScreen()}
 init();
