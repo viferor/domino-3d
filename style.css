@@ -45,4 +45,4 @@ button.ghost{background:transparent;font-size:12px;padding:6px 10px}
 .card ul{margin:0 0 14px 18px;line-height:1.5}
 .card p{margin-bottom:10px;line-height:1.45}
 #mok{background:#f6c453;color:#2a1d14;font-weight:700;border:none}
-@media (max-width:800px){#panel{top:auto;bottom:70px;width:calc(100vw - 24px);max-height:45vh}#info{min-width:150px}.score{min-width:76px;padding:6px 8px}.score b{font-size:22px}#controls{max-width:none;right:12px}}
+@media (max-width:800px),(max-height:520px){#panel{top:auto;bottom:70px;width:calc(100vw - 24px);max-height:45vh}#info{min-width:150px}.score{min-width:76px;padding:6px 8px}.score b{font-size:22px}#controls{max-width:none;right:12px}}

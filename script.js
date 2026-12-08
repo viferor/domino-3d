@@ -103,7 +103,7 @@ for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THR
 R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
 r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
 addEventListener('resize',resize);resize();animate()}
-function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const po=$('panel').classList.contains('off')||w<800?0:150;if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
+function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k,25*k);R.camera.lookAt(0,0,1.6);const po=$('panel').classList.contains('off')||w<800||h<520?0:150;if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
 const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
@@ -195,6 +195,6 @@ $('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$(
 $('speed').onchange=e=>SPEED=+e.target.value;
 $('auto').onchange=e=>{G.auto=e.target.checked;updPanel();if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('hint').onclick=()=>{if(!G.resolve)return;const m=brains[0].decide(G,300);G.hint=m.id;layoutHands();const[a,b]=T[m.id];msg(`Pista: juega ${a}|${b}${m.side<0?'':' sobre el '+G.ends[m.side]}`)};
-if(innerWidth<800)$('panel').classList.add('off');resize();
+if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();
 showModal('Dominó 3D por parejas',RULES,'Empezar',newMatch)}
 init();
