@@ -61,7 +61,21 @@ bonus(m,g,h){const[a,b]=T[m.id];if(m.side<0)return .8*Math.max(cnt(h,a,m.id),cnt
 const lv=play(g.ends,m.id,m.side)[m.side],role=this.role(),p2=(this.s+2)%4;
 if(role==='apoyo'){const w=this.w[p2],ps=this.sig[p2]>=0?this.sig[p2]:w.indexOf(Math.max(...w));return lv===ps?2.5:0}
 if(role==='mando')return .8*cnt(h,lv,m.id);return 0}
-decide(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);this.anal=[{m:ms[0],v:0,b:0}];this.n=0;if(ms.length===1)return ms[0];
+decide(g,budget=140){const me=this.s,h=g.hands[me];let ms0=moves(h,g.ends);if(g.forced!=null)ms0=ms0.filter(m=>m.id===g.forced);this.anal=[{m:ms0[0],v:0,b:0}];this.n=0;if(ms0.length===1)return ms0[0];
+const SC=60,C=1,prm=this.prms(),root={k:new Map()},key=m=>m.id*3+m.side+1,t0=performance.now();let it=0;
+while(it<20000&&(it<80||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h.slice();const hs=d.map(x=>x.slice()),sig=this.sig.slice();let ends=g.ends,turn=me,passes=0,node=root,path=[],val=null,first=true,expanded=false;
+while(true){const hd=hs[turn];let ms=moves(hd,ends);if(first){ms=ms.filter(m=>ms0.some(z=>z.id===m.id&&z.side===m.side));first=false}
+if(!ms.length){if(++passes>=4){val=value(hs,-1,0);break}turn=(turn+1)%4;continue}passes=0;
+let m;if(!expanded){const un=[];for(const x of ms){const c=node.k.get(key(x));if(c)c.a++;else un.push(x)}
+if(un.length){m=un.length===1?un[0]:choose(turn,hd,ends,un,sig,prm[turn],hs);const c={n:0,w:0,a:1,k:new Map(),t:turn%2};node.k.set(key(m),c);node=c;path.push(c);expanded=true}
+else{let bs=-1e9;const ln=Math.log;for(const x of ms){const c=node.k.get(key(x)),s=c.w/c.n+C*Math.sqrt(ln(c.a)/c.n);if(s>bs){bs=s;m=x}}node=node.k.get(key(m));path.push(node)}}
+else m=ms.length===1?ms[0]:choose(turn,hd,ends,ms,sig,prm[turn],hs);
+ends=play(ends,m.id,m.side);hd.splice(hd.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];if(!hd.length){val=value(hs,turn,0);break}turn=(turn+1)%4}
+for(const c of path){c.n++;c.w+=(c.t===0?val:-val)/SC}it++}
+this.n=it;const sgn=1;this.anal=ms0.map(m=>{const c=root.k.get(key(m));return{m,v:c&&c.n?c.w/c.n*SC:-99,b:this.bonus(m,g,h),vis:c?c.n:0}});
+const mx=Math.max(...this.anal.map(x=>x.vis));this.anal.sort((x,y)=>((y.vis>=mx*.25)-(x.vis>=mx*.25))||(y.v+y.b-x.v-x.b));return this.anal[0].m}
+
+decidePIMC(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);this.anal=[{m:ms[0],v:0,b:0}];this.n=0;if(ms.length===1)return ms[0];
 const tot=new Float64Array(ms.length),prm=this.prms(),t0=performance.now();let n=0;
 while(n<(budget>500?5000:900)&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h;
 for(let i=0;i<ms.length;i++){const m=ms[i],hs=d.map(x=>x.slice()),e=play(g.ends,m.id,m.side);hs[me].splice(hs[me].indexOf(m.id),1);const sg=this.sig.slice();sg[me]=e[m.side<0?0:m.side];
