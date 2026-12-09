@@ -103,7 +103,12 @@ for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THR
 R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
 r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
 addEventListener('resize',resize);resize();animate()}
-function resize(){const w=innerWidth,h=innerHeight,a=w/h,k=Math.max(1,1.5/a);R.renderer.setSize(w,h);R.camera.aspect=a;R.camera.position.set(0,33*k*(h<520?1.1:1),25*k*(h<520?.92:1));R.camera.lookAt(0,0,1.6);const sm=w<800||h<520,po=sm?(h<520&&w>=700?-30:0):($('panel').classList.contains('off')?0:150)-($('coach').classList.contains('hidden')?0:170);if(po)R.camera.setViewOffset(w,h,po,0,w,h);else R.camera.clearViewOffset();R.camera.updateProjectionMatrix()}
+function resize(){const w=innerWidth,h=innerHeight,a=w/h,cam=R.camera;let k=Math.max(1,1.5/a)*(h<520?1.05:1);R.renderer.setSize(w,h);cam.aspect=a;
+const vis=id=>{const e=$(id);return e&&!e.classList.contains('hidden')&&!e.classList.contains('off')&&getComputedStyle(e).display!=='none'},rc=id=>$(id).getBoundingClientRect();
+let L0=0,R0=w;if(vis('coach'))L0=rc('coach').right+6;else if(h<520&&w>=700)L0=rc('controls').right+4;if(vis('panel')&&!(w<800&&h>=520))R0=Math.min(R0,rc('panel').left-6);if(vis('review')&&h<520)R0=Math.min(R0,rc('review').left-4);
+const set=()=>{cam.position.set(0,33*k*(h<520?1.1:1),25*k*(h<520?.92:1));cam.lookAt(0,0,1.6);cam.clearViewOffset();cam.updateProjectionMatrix();cam.updateMatrixWorld()};set();
+if(R0-L0<w-2){let mn=1e9,mx=-1e9;for(const x of[-18.5,18.5])for(const z of[-15,15]){const v=V(x,0,z).project(cam),px=(v.x+1)/2*w;mn=Math.min(mn,px);mx=Math.max(mx,px)}const tw=mx-mn,av=R0-L0-8;if(tw>av){k*=tw/av;set()}
+const off=Math.round(w/2-(L0+R0)/2);if(off)cam.setViewOffset(w,h,off,0,w,h);cam.updateProjectionMatrix()}}
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
 const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
@@ -225,14 +230,14 @@ h+=`<div class="crow"><b>${n}</b><span>${'<i class="cp"></i>'.repeat(pl)}${'<i c
 el.innerHTML=h+'<p class="small"><i class="cp"></i> jugadas · <i class="cm"></i> en tu mano · <i></i> en manos ajenas</p>'}
 const SK=['hands','init','ends','played','passes','sig','log','lead','arms','turn','forced','starter','scores','handNo','lastWinner','place'];
 function snap(){const g={};for(const k of SK)g[k]=G[k];return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig}))})}
-function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now()}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
+function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now(),hist:G.hist||[],endArgs:G.endArgs}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
 function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);s.b.forEach((x,i)=>Object.assign(brains[i],x));
 R.meshes.forEach(m=>{m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),350,0)}
 layoutHands();updScore();updLabels();updCounter();runLoop(gen)}
-function undo(){const u=G.undo||[];if(G.resolve?u.length<2:!u.length)return msg('No hay jugadas tuyas que deshacer en esta mano');if(G.resolve)u.pop();log('juego','↶ Deshacer jugada');sfx(500,.04);restore(u.pop());$('coach').classList.add('hidden');resize()}
+function undo(){const u=G.undo||[];if(G.resolve?u.length<2:!u.length)return msg('No hay jugadas tuyas que deshacer en esta mano');if(G.resolve)u.pop();log('juego','↶ Deshacer jugada');sfx(500,.04);const x=u.pop();G.hist.length=x.h;restore(x.s);$('coach').classList.add('hidden');resize()}
 function resumeSaved(){let d;try{d=JSON.parse(localStorage.getItem('domino.save'))}catch(e){}if(!d)return newMatch();log('sistema','Partida reanudada');
-if(d.phase==='end'){G.gen++;Object.assign(G,JSON.parse(d.s).g);startHand()}else{G.undo=[];restore(d.s)}}
+G.hist=d.hist||[];if(d.phase==='end'){G.gen++;Object.assign(G,JSON.parse(d.s).g);startHand()}else{G.undo=[];restore(d.s)}}
 function clearBoard(){R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.4,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)))})}
 function confirmBox(t,fn){showModal('¿Seguro?',`<p>${t}</p><div class="mrow"><button id="cy">Sí</button><button id="cn">No</button></div>`,null);$('cy').onclick=fn;$('cn').onclick=openMenu}
 const inGame=()=>G.handNo>0&&!G.scores.some(s=>s>=TARGET);
@@ -241,14 +246,28 @@ function startScreen(){const sv=localStorage.getItem('domino.save');showModal('D
 if(sv)$('m_res').onclick=resumeSaved;$('m_new').onclick=newMatch;$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',startScreen)}
 function closeMenu(){G.menu=false;$('modal').classList.add('hidden')}
 function openMenu(){if(!G.handNo)return startScreen();G.menu=true;LOG.open=false;
-showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
+showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rv">🔍 Repasar la mano (rebobinar / avanzar)</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
 <h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Velocidad 🐢 <input type="range" id="o_spd" min="1" max="10" value="${$('speed').value}"> 🐇</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div>`,null);
 $('m_res').onclick=()=>{closeMenu();setPause(false)};$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
-$('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;
+$('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;$('m_rv').onclick=review;
 $('o_auto').onchange=e=>{G.auto=e.target.checked;updPanel();log('sistema',G.auto?'La IA juega por ti':'Vuelves a jugar tú');if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('o_spd').oninput=e=>spd(+e.target.value);$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
 $('o_tgt').onchange=e=>{TARGET=+e.target.value;localStorage.setItem('domino.target',TARGET);updScore()};
 $('o_forget').onclick=()=>{learner.reset();updPanel();$('o_forget').textContent='Perfil borrado'}}
+
+function pushHist(d,e,nt){if(!G.hist)G.hist=[];const t=G.turn;G.turn=nt;const s=snap();G.turn=t;G.hist.push({s,d,e})}
+function humanExpl(m){const r=reasons(feats(0,G,m,brains[0]),true,0);let h=`<p class="rec"><b>Tú</b> juegas <b>${mName(m,G.ends)}</b>.</p><ul>${r.map(li).join('')}</ul>`;
+if(G.tut&&G.tut.length>1){const b=G.tut[0];h+=b.m.id===m.id&&b.m.side===m.side?'<p>✅ Era la jugada que recomendaba el tutor.</p>':`<p>🎓 El tutor prefería <b>${mName(b.m,G.ends)}</b>.</p>`}return h}
+function showStep(i){const n=G.hist.length;G.rv=i=Math.max(0,Math.min(n-1,i));const en=G.hist[i],s=JSON.parse(en.s);Object.assign(G,s.g);Object.assign(G,{reveal:G.rvAll,playable:null,hint:null});hideGhosts();
+for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),300,0)}layoutHands();updLabels();updCounter();updScore();
+$('rvn').textContent=`${i} / ${n-1}`;$('rvplay').style.display=G.reviewEnd||i===n-1?'none':'';
+coach(`🔍 Repaso · paso ${i} de ${n-1}`,(en.e&&en.e.startsWith('<p class="rec">')?'':`<p class="rec">${en.d}</p>`)+(en.e||''));msg(i===n-1?'Repaso: estado actual':`Repaso: paso ${i}`)}
+function review(){if(!G.hist||G.hist.length<2)return msg('Aún no hay jugadas que repasar');G.gen++;G.resolve=null;G.menu=false;hideGhosts();G.reviewEnd=G.phase==='end';G.reviewing=true;G.rvAll=G.reviewEnd;$('rva').checked=G.rvAll;
+$('modal').classList.add('hidden');$('review').classList.remove('hidden');log('sistema','Repaso de la mano');showStep(G.hist.length-1)}
+function exitReview(play){const n=G.hist.length,i=play?G.rv:n-1;G.reviewing=false;$('review').classList.add('hidden');$('coach').classList.add('hidden');resize();
+if(G.reviewEnd){G.rvAll=true;showStep(n-1);$('coach').classList.add('hidden');resize();showEnd();return}
+if(play){G.hist.length=i+1;G.undo=[];log('juego',`Se juega de nuevo desde el paso ${i}`)}const s=G.hist[i].s;restore(s)}
+function showEnd(){showModal(...G.endArgs);$('m_rev').onclick=review}
 
 function newMatch(){G.menu=false;setPause(false);log('sistema',`Nueva partida a ${TARGET} puntos`);G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
@@ -258,16 +277,16 @@ Object.assign(G,{ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null
 brains.forEach(b=>b.reset());R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.3,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)));m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 if(G.lastWinner<0){G.turn=G.hands.findIndex(h=>h.includes(27));G.forced=27}else{G.turn=G.lastWinner;G.forced=null}
 updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900);if(gen!==G.gen)return;
-msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
+msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];G.hist=[];pushHist('Reparto de fichas',`<p>Sale ${NAMES[G.turn]}${G.forced!=null?' con el 6|6':''}.</p>`,G.turn);log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
 async function runLoop(gen){try{while(true){if(gen!==G.gen)return;G.phase='play';saveGame();updCounter();const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
-if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){G.undo.push(snap());m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m)}
+if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;pushHist(p===0?'Pasas':`${NAMES[p]} pasa`,`<p>No tiene ninguna ficha con el ${G.ends[0]} ni con el ${G.ends[1]}. Apúntalo: ya sabes que le faltan esos números.</p>`,(p+1)%4);await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
+let m;if(p===0&&!G.auto){G.undo.push({s:snap(),h:G.hist.length});m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);G.histE=humanExpl(m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m);G.histE=G.lastExpl}
 doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}catch(e){log('error','Error en la partida: '+(e.stack||e))}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
 if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
 brains.forEach(b=>b.see(p,m.id,m.side,before,G.ends));G.place[m.id]={x:spot.x,z:spot.z,r:spot.r};setTimeout(()=>sfx(260+Math.random()*60),480*SPEED);log('juego',`${NAMES[p]} juega ${T[m.id].join('|')}${m.side<0?' (salida)':' sobre el '+before[m.side]}`);tween(R.meshes[m.id],V(spot.x,H/2,spot.z),qFlat(spot.r),520,2.2);layoutHands();updLabels();
-const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`)}
+const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`);pushHist(`${p===0?'Tú juegas':NAMES[p]+' juega'} ${a}|${b}${before?' sobre el '+before[m.side]:' de salida'}`,G.histE||'',(p+1)%4);G.histE=''}
 async function endHand(dom){const r=result(G.hands,dom);G.reveal=true;G.turn=-1;layoutHands();updLabels();
 if(r.win>=0)G.scores[r.win]+=r.pts;
 if(dom>=0)G.lastWinner=dom;else if(r.win>=0){const a=r.win,b=a+2;G.lastWinner=pipsOf(G.hands[a])<=pipsOf(G.hands[b])?a:b}else G.lastWinner=(G.starter+1)%4;
@@ -277,7 +296,7 @@ const rows=[0,1,2,3].map(p=>`<tr><td>${NAMES[p]}</td><td>${G.hands[p].map(id=>T[
 let body=`<table>${rows}</table><p>${r.win<0?'Empate a puntos: nadie suma.':`<b>${r.win===0?'Nosotros':'Ellos'}</b> sumáis ${r.pts} puntos.`}</p>`;
 if(!G.auto&&learner.d.hands>=1)body+=`<p style="opacity:.8">Tu compañero ha actualizado lo que sabe de tu forma de jugar.</p>`;
 if(over){const won=G.scores[0]>=TARGET;stats(won?'w':'l');title=won?'🏆 ¡Ganáis la partida!':'Perdéis la partida';body+=`<p>Resultado final: ${G.scores[0]} – ${G.scores[1]}</p>`}
-G.phase='end';if(over)localStorage.removeItem('domino.save');else saveGame();log('mano',`${title.replace(/<[^>]+>/g,'')} · ${G.scores[0]}-${G.scores[1]}`);sfx(660,.15,'sine');updPanel();await sleep(1100);showModal(title,body,over?'Nueva partida':'Siguiente mano',over?newMatch:startHand)}
+G.phase='end';if(over)localStorage.removeItem('domino.save');else saveGame();log('mano',`${title.replace(/<[^>]+>/g,'')} · ${G.scores[0]}-${G.scores[1]}`);sfx(660,.15,'sine');updPanel();await sleep(1100);G.endArgs=[title,body+'<div class="mrow"><button id="m_rev">🔍 Repasar la mano</button></div>',over?'Nueva partida':'Siguiente mano',over?newMatch:startHand];showEnd()}
 function showModal(t,b,btn,fn){if(t!=='📜 Registro')LOG.open=false;$('mt').innerHTML=t;$('mb').innerHTML=b;$('mok').style.display=btn?'':'none';$('mok').textContent=btn||'';$('mok').onclick=fn;$('modal').classList.remove('hidden')}
 const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble seis</b>.</p><ul>
 <li>4 jugadores en 2 parejas: tú y tu compañero (enfrente) contra los rivales de los lados.</li>
@@ -286,12 +305,12 @@ const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble 
 <li>Si puedes jugar, debes hacerlo; si no, pasas.</li>
 <li>Dominó: quien se queda sin fichas gana la mano y su pareja suma los puntos de la pareja rival.</li>
 <li>Tranque (nadie puede jugar): gana la pareja con menos puntos y suma los de la rival; si empatan, nadie suma.</li>
-<li>Gana la primera pareja que llega a los puntos elegidos (100 por defecto; se cambia en el menú).</li></ul><p><b>Atajos:</b> espacio = pausa/reanudar, U o Ctrl+Z = deshacer, H = pista, Esc = menú.</p>
+<li>Gana la primera pareja que llega a los puntos elegidos (100 por defecto; se cambia en el menú).</li></ul><p><b>🔍 Repasar:</b> rebobina y avanza la mano jugada a jugada con su explicación; puedes ver las fichas de todos y volver a jugar desde cualquier punto.</p><p><b>Atajos:</b> ← → en el repaso, espacio = pausa/reanudar, U o Ctrl+Z = deshacer, H = pista, Esc = menú.</p>
 <p><b>Para aprender:</b> activa <b>🎓 Tutor</b> y te sugerirá una ficha en cada turno explicando por qué esa y no otra, y valorará tu jugada. Con <b>⏸ Pausa</b> o <b>Paso a paso</b> la partida se detiene y se explica la última jugada de la IA.</p><p>Tu compañero IA cuenta las fichas jugadas, deduce lo que tiene cada uno por sus pases y salidas, y aprende tu estilo (agresivo o conservador, si apoyas sus números, si tu salida indica tu palo fuerte). Lo recuerda entre partidas.</p>`;
 function init(){try{LOG.a=JSON.parse(localStorage.getItem('domino.log'))||[]}catch(e){}log('sistema','Juego iniciado');learner.load();buildLabels();initScene();updPanel();updCounter();
-$('menu').onclick=openMenu;$('undo').onclick=undo;$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
+$('menu').onclick=openMenu;$('rev').onclick=()=>G.reviewing?exitReview(false):review();$('rv0').onclick=()=>showStep(0);$('rvp').onclick=()=>showStep(G.rv-1);$('rvf').onclick=()=>showStep(G.rv+1);$('rvl').onclick=()=>showStep(G.hist.length-1);$('rva').onchange=e=>{G.rvAll=e.target.checked;showStep(G.rv)};$('rvplay').onclick=()=>exitReview(true);$('rvx').onclick=()=>exitReview(false);$('undo').onclick=undo;$('reset').onclick=()=>{learner.reset();updPanel()};$('ptoggle').onclick=()=>{$('panel').classList.toggle('off');resize()};
 spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
 $('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key===' '){e.preventDefault();setPause(!G.paused)}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)||e.key==='u')undo();else if(e.key==='Escape')$('modal').classList.contains('hidden')?openMenu():G.menu&&closeMenu();else if(e.key==='h')$('hint').click()});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key===' '){e.preventDefault();setPause(!G.paused)}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)||e.key==='u')undo();else if(e.key==='Escape')$('modal').classList.contains('hidden')?openMenu():G.menu&&closeMenu();else if(G.reviewing&&e.key==='ArrowLeft')showStep(G.rv-1);else if(G.reviewing&&e.key==='ArrowRight')showStep(G.rv+1);else if(e.key==='h')$('hint').click()});
 if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();startScreen()}
 init();
