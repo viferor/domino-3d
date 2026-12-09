@@ -11,16 +11,18 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 public class MainActivity extends Activity{
 private WebView w;
-private String pending;
+private String pending,pendingMime="application/json",pendingCb="onBackupExported";
 public class Bridge{
-@JavascriptInterface public void exportBackup(String json,String name){pending=json;runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,1);});}
+@JavascriptInterface public void saveFile(String txt,String name,String mime){pending=txt;pendingMime=mime;pendingCb="onFileSaved";runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(pendingMime);i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,1);});}
+@JavascriptInterface public void shareText(String txt){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_SUBJECT,"Partida de dominó");i.putExtra(Intent.EXTRA_TEXT,txt);startActivity(Intent.createChooser(i,"Compartir partida"));});}
+@JavascriptInterface public void exportBackup(String json,String name){pending=json;pendingMime="application/json";pendingCb="onBackupExported";runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/json");i.putExtra(Intent.EXTRA_TITLE,name);startActivityForResult(i,1);});}
 @JavascriptInterface public void importBackup(){runOnUiThread(()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,2);});}
 }
 private void js(String s){runOnUiThread(()->w.evaluateJavascript(s,null));}
 @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);
-if(res!=RESULT_OK||data==null||data.getData()==null){if(req==1)js("window.onBackupExported&&onBackupExported(false)");return;}
+if(res!=RESULT_OK||data==null||data.getData()==null){if(req==1)js("window."+pendingCb+"&&"+pendingCb+"(false)");return;}
 Uri u=data.getData();
-try{if(req==1){OutputStream o=getContentResolver().openOutputStream(u);o.write(pending.getBytes("UTF-8"));o.close();js("window.onBackupExported&&onBackupExported(true)");}
+try{if(req==1){OutputStream o=getContentResolver().openOutputStream(u);o.write(pending.getBytes("UTF-8"));o.close();js("window."+pendingCb+"&&"+pendingCb+"(true)");}
 else{InputStream in=getContentResolver().openInputStream(u);ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)b.write(buf,0,n);in.close();js("window.onBackupImported&&onBackupImported("+JSONObject.quote(b.toString("UTF-8"))+")");}}
 catch(Exception e){js("window.onBackupError&&onBackupError("+JSONObject.quote(e.toString())+")");}}
 @Override protected void onCreate(Bundle b){super.onCreate(b);w=new WebView(this);WebSettings s=w.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(true);s.setMediaPlaybackRequiresUserGesture(false);w.setOnLongClickListener(v->true);w.setLongClickable(false);w.setHapticFeedbackEnabled(false);w.setOverScrollMode(View.OVER_SCROLL_NEVER);w.addJavascriptInterface(new Bridge(),"AndroidBridge");setContentView(w);hide();w.loadUrl("file:///android_asset/www/index.html");}

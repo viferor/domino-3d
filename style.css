@@ -79,6 +79,9 @@ button.ghost{background:transparent;font-size:12px;padding:6px 10px}
 .names label{justify-content:space-between}
 .names input{font:inherit;font-size:15px;width:150px;padding:8px 10px;min-height:40px;border-radius:8px;border:1px solid #fff4;background:#0006;color:#f4efe2;-webkit-user-select:text;user-select:text}
 .card .small{font-size:12px;opacity:.75}
+.card li.pos::marker{content:'✔ ';color:#7bd88f}
+.card li.neg::marker{content:'✖ ';color:#ff7b6b}
+.card ul ul{margin:4px 0 6px 16px}
 #mok{background:#f6c453;color:#2a1d14;font-weight:700;border:none}
 #coach{position:fixed;top:90px;left:12px;width:340px;padding:14px 16px;border-radius:16px;background:#0d0a08e0;backdrop-filter:blur(8px);border:1px solid #f6c45366;z-index:6;font-size:13px;line-height:1.45;max-height:calc(100vh - 170px);overflow:auto}
 #coach.hidden{display:none}

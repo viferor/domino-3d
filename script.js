@@ -15,12 +15,13 @@ function play(ends,id,side){const[a,b]=T[id];if(side<0)return[a,b];const e=ends.
 function result(hs,dom){if(dom>=0)return{win:dom%2,pts:pipsOf(hs[(dom+1)%4])+pipsOf(hs[(dom+3)%4])};const t=[pipsOf(hs[0])+pipsOf(hs[2]),pipsOf(hs[1])+pipsOf(hs[3])];if(t[0]===t[1])return{win:-1,pts:0};const w=t[0]<t[1]?0:1;return{win:w,pts:t[1-w]}}
 function value(hs,dom,me){const r=result(hs,dom);return r.win<0?0:(r.win===me%2?1:-1)*(r.pts+BONUS)}
 const DEF={hw:.25,dw:1.5,kp:1.2,sw:1,kw:.8,nz:1.2};
-function choose(p,h,ends,ms,sig,pr){let best=ms[0],bs=-1e9;for(const m of ms){const[a,b]=T[m.id];let s=PIPS[m.id]*pr.hw+(a===b?pr.dw:0);
+function canP(h,e){for(const x of h)if(has(x,e[0])||has(x,e[1]))return true;return false}
+function choose(p,h,ends,ms,sig,pr,hs){let best=ms[0],bs=-1e9;for(const m of ms){const[a,b]=T[m.id];let s=PIPS[m.id]*pr.hw+(a===b?pr.dw:0);
 if(m.side<0)s+=pr.kp*.5*Math.max(cnt(h,a,m.id),cnt(h,b,m.id));else{const lv=ends[m.side]===a?b:a;s+=pr.kp*cnt(h,lv,m.id);if(sig[(p+2)%4]===lv)s+=pr.sw;if(sig[(p+1)%4]===lv||sig[(p+3)%4]===lv)s-=pr.kw}
-s+=Math.random()*pr.nz;if(s>bs){bs=s;best=m}}return best}
+if(hs&&m.side>=0){const e=play(ends,m.id,m.side);if(!canP(hs[(p+1)%4],e))s+=3;if(canP(hs[(p+2)%4],e))s+=.8}s+=Math.random()*pr.nz;if(s>bs){bs=s;best=m}}return best}
 function rollout(hs,ends,turn,sig,prm,me){let passes=0;
 while(true){const h=hs[turn],ms=moves(h,ends);if(!ms.length){if(++passes>=4)return value(hs,-1,me);turn=(turn+1)%4;continue}
-passes=0;const m=ms.length===1?ms[0]:choose(turn,h,ends,ms,sig,prm[turn]);ends=play(ends,m.id,m.side);h.splice(h.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];
+passes=0;const m=ms.length===1?ms[0]:choose(turn,h,ends,ms,sig,prm[turn],hs);ends=play(ends,m.id,m.side);h.splice(h.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];
 if(!h.length)return value(hs,turn,me);turn=(turn+1)%4}}
 const learner={K:'domino.profile.v1',keys:['hands','hO','hY','sO','sY','kO','kY','dO','dY','lN','lH'],
 load(){try{this.d=JSON.parse(localStorage.getItem(this.K))}catch(e){}if(!this.d)this.reset(false)},
@@ -62,7 +63,7 @@ if(role==='apoyo'){const w=this.w[p2],ps=this.sig[p2]>=0?this.sig[p2]:w.indexOf(
 if(role==='mando')return .8*cnt(h,lv,m.id);return 0}
 decide(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);this.anal=[{m:ms[0],v:0,b:0}];this.n=0;if(ms.length===1)return ms[0];
 const tot=new Float64Array(ms.length),prm=this.prms(),t0=performance.now();let n=0;
-while(n<900&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h;
+while(n<(budget>500?5000:900)&&(n<60||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h;
 for(let i=0;i<ms.length;i++){const m=ms[i],hs=d.map(x=>x.slice()),e=play(g.ends,m.id,m.side);hs[me].splice(hs[me].indexOf(m.id),1);const sg=this.sig.slice();sg[me]=e[m.side<0?0:m.side];
 tot[i]+=hs[me].length?rollout(hs,e,(me+1)%4,sg,prm,me):value(hs,me,me)}n++}
 this.n=n;this.anal=ms.map((m,i)=>({m,v:tot[i]/n,b:this.bonus(m,g,h)})).sort((x,y)=>y.v+y.b-x.v-x.b);return this.anal[0].m}}
@@ -149,7 +150,7 @@ function onHover(e){const p=G.resolve&&pick(e);R.renderer.domElement.style.curso
 function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();if(G.hint!=null&&!G.tutor){G.hint=null;layoutHands()}return}if(p.bad){msg('Esa ficha no casa con ningún extremo');buzz(40);return}buzz(12);
 if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{G.hint=p.id;layoutHands();showGhosts(opts);msg('Toca el extremo dorado donde colocarla')}}
 function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=null;hideGhosts();r(m)}
-function humanMove(ms){G.tut=null;G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
+function humanMove(ms){G.tut=null;if(!G.tutor&&ms.length>1){brains[0].decide(G,220);G.tut=brains[0].anal}G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
 function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function msg(t){$('msg').textContent=t}
 function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
@@ -175,7 +176,7 @@ f.support=!!(before&&ps>=0&&after.includes(ps));f.kill=!!(before&&ps>=0&&before.
 f.cover=!!(before&&os.some(o=>before.includes(o)&&!after.includes(o)));f.open=!!(before&&os.some(o=>!before.includes(o)&&after.includes(o)));
 if(before){let out=0;for(let i=0;i<28;i++)if(has(i,f.lv)&&i!==m.id&&!g.played.includes(i)&&!rest.includes(i))out++;f.control=out===0&&f.cntLv>0}
 f.tranque=after[0]===after[1]&&T.every((t,i)=>!has(i,after[0])||i===m.id||g.played.includes(i));
-f.oppLow=Math.min(g.hands[nx].length,g.hands[pv].length)<=2;return f}
+f.variety=new Set(rest.flatMap(x=>T[x])).size;f.oppLow=Math.min(g.hands[nx].length,g.hands[pv].length)<=2;return f}
 function reasons(f,priv,p){const r=[],add=(k,s,t)=>r.push({k,s,t}),nx=NAMES[(p+1)%4];
 if(f.dom)add('dom',1,'Con esta ficha te quedas sin fichas: ¡dominó!');
 if(f.lead){if(priv)add('lead',1,`Sales por tu palo fuerte, el ${f.suit} (llevas ${f.suitCnt} fichas de ese número): así le dices a tu compañero qué número llevas${f.dbl?', y con el doble no dejas que el rival cambie de número':''}.`);else add('lead',1,`La salida suele indicar el palo fuerte: probablemente lleva varias fichas del ${f.suit}.`)}
@@ -195,13 +196,13 @@ return r}
 const mName=(m,before)=>`${T[m.id][0]}|${T[m.id][1]}`+(m.side<0||!before?' de salida':` sobre el ${before[m.side]}`);
 const li=r=>`<li class="${r.s>0?'pos':r.s<0?'neg':''}">${r.t}</li>`;
 function coach(t,html){$('ct').innerHTML=t;$('cb').innerHTML=html;$('coach').classList.remove('hidden');resize()}
-function tutorAdvise(){const br=brains[0],best=br.decide(G,350),an=br.anal,ms=G.humanMoves;G.hint=best.id;layoutHands();G.tut=an;
+function tutorAdvise(){const br=brains[0],best=br.decide(G,TUTB),an=br.anal,ms=G.humanMoves;G.hint=best.id;layoutHands();G.tut=an;
 if(an.length===1){coach('🎓 Tutor',`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><p>${G.ends?'Es tu única ficha posible.':'En la primera mano es obligatorio salir con el 6|6.'}</p>`);return}
 const fb=feats(0,G,best,br),rb=reasons(fb,true,0),k=rb.find(r=>r.s>0);
 let h=`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><ul>${rb.map(li).join('')||'<li>Es la que mejor resultado da en las simulaciones.</li>'}</ul>`;
 const seen=new Set([best.id+'/'+best.side]),alts=an.filter(x=>!seen.has(x.m.id+'/'+x.m.side)).slice(0,2);
 if(alts.length)h+=`<h4>¿Por qué no otra?</h4><ul>${alts.map(x=>{const fa=feats(0,G,x.m,br),ra=reasons(fa,true,0),d=Math.max(0,(an[0].v+an[0].b)-(x.v+x.b));const lacks=rb.filter(r=>r.s>0&&!ra.some(q=>q.t===r.t))[0],worse=ra.filter(r=>r.s<0&&!rb.some(q=>q.t===r.t))[0];
-return`<li><b>${mName(x.m,G.ends)}</b>: ${d<1?'casi igual de buena.':`de media ≈${d.toFixed(1)} puntos peor.`}${worse?' '+worse.t:lacks?' No consigue esto: '+lacks.t.charAt(0).toLowerCase()+lacks.t.slice(1):''}</li>`}).join('')}</ul>`;
+return`<li><b>${mName(x.m,G.ends)}</b>: ${d<1?'casi igual de buena.':`de media ≈${d.toFixed(1)} puntos peor.`}${worse?' '+worse.t:lacks?' No consigue esto: '+lacks.t.charAt(0).toLowerCase()+lacks.t.slice(1):(compareR(fb,fa)[0]?' La recomendada es mejor porque: '+compareR(fb,fa)[0].charAt(0).toLowerCase()+compareR(fb,fa)[0].slice(1):'')}</li>`}).join('')}</ul>`;
 if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`;h+=`<p class="small">Basado en ${br.n} simulaciones de cómo pueden estar repartidas las fichas que no ves.</p>`;coach('🎓 Tutor',h)}
 function tutorJudge(m){const an=G.tut;G.tut=null;if(!an||an.length<2)return;const best=an[0],ch=an.find(x=>x.m.id===m.id&&x.m.side===m.side),d=(best.v+best.b)-(ch.v+ch.b);
 let h;if(ch===best)h='<p class="rec">✅ ¡Bien jugado! Era la mejor opción.</p>';else if(d<2)h=`<p class="rec">👍 Buena jugada: casi equivalente a ${mName(best.m,G.ends)}.</p>`;
@@ -233,15 +234,15 @@ function updCounter(){const el=$('counter');if(!el)return;let h='';for(let n=0;n
 h+=`<div class="crow"><b>${n}</b><span>${'<i class="cp"></i>'.repeat(pl)}${'<i class="cm"></i>'.repeat(mine)}${'<i></i>'.repeat(7-pl-mine)}</span><small>${7-pl-mine} fuera</small></div>`}
 el.innerHTML=h+'<p class="small"><i class="cp"></i> jugadas · <i class="cm"></i> en tu mano · <i></i> en manos ajenas</p>'}
 const SK=['hands','init','ends','played','passes','sig','log','lead','arms','turn','forced','starter','scores','handNo','lastWinner','place'];
-function snap(){const g={};for(const k of SK)g[k]=G[k];return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig}))})}
-function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now(),hist:G.hist||[],endArgs:G.endArgs}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
-function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);s.b.forEach((x,i)=>Object.assign(brains[i],x));
+function snap(){const g={};for(const k of SK)g[k]=G[k];const cr=curRec();g.rhLen=cr?cr.moves.length:0;return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig}))})}
+function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now(),hist:G.hist||[],rec:G.rec||[],endArgs:G.endArgs}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
+function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);{const cr=curRec();if(cr&&s.g.rhLen!=null&&s.g.rhLen<=cr.moves.length&&!(G.reviewing)){cr.moves.length=s.g.rhLen;cr.result=null}}s.b.forEach((x,i)=>Object.assign(brains[i],x));
 R.meshes.forEach(m=>{m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),350,0)}
 layoutHands();updScore();updLabels();updCounter();runLoop(gen)}
 function undo(){const u=G.undo||[];if(G.resolve?u.length<2:!u.length)return msg('No hay jugadas tuyas que deshacer en esta mano');if(G.resolve)u.pop();log('juego','↶ Deshacer jugada');sfx(500,.04);const x=u.pop();G.hist.length=x.h;restore(x.s);$('coach').classList.add('hidden');resize()}
 function resumeSaved(){let d;try{d=JSON.parse(localStorage.getItem('domino.save'))}catch(e){}if(!d)return newMatch();log('sistema','Partida reanudada');
-G.hist=d.hist||[];if(d.phase==='end'){G.gen++;Object.assign(G,JSON.parse(d.s).g);startHand()}else{G.undo=[];restore(d.s)}}
+G.hist=d.hist||[];G.rec=d.rec||[];if(d.phase==='end'){G.gen++;Object.assign(G,JSON.parse(d.s).g);startHand()}else{G.undo=[];restore(d.s)}}
 function clearBoard(){R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.4,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)))})}
 function confirmBox(t,fn){showModal('¿Seguro?',`<p>${t}</p><div class="mrow"><button id="cy">Sí</button><button id="cn">No</button></div>`,null);$('cy').onclick=fn;$('cn').onclick=openMenu}
 const inGame=()=>G.handNo>0&&!G.scores.some(s=>s>=TARGET);
@@ -250,10 +251,10 @@ function startScreen(){const sv=localStorage.getItem('domino.save');showModal('D
 if(sv)$('m_res').onclick=resumeSaved;$('m_new').onclick=newMatch;$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',startScreen)}
 function closeMenu(){G.menu=false;$('modal').classList.add('hidden')}
 function openMenu(){const ng=!G.handNo;G.menu=!ng;LOG.open=false;
-showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rv">🔍 Repasar la mano (rebobinar / avanzar)</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
+showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rv">🔍 Repasar la mano (rebobinar / avanzar)</button><button id="m_rep">📊 Informe del tutor y exportar partida</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
 <h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Velocidad 🐢 <input type="range" id="o_spd" min="1" max="10" value="${$('speed').value}"> 🐇</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div><h4>Nombres de los jugadores</h4><div class="opts names">${['Tú (abajo)','Rival de la derecha','Compañero (enfrente)','Rival de la izquierda'].map((t,p)=>`<label>${t}<input id="nm${p}" value="${NAMES[p]}" maxlength="14" autocomplete="off"></label>`).join('')}</div><h4>Copia de seguridad</h4><p class="small">Guarda en un archivo lo aprendido de ti, estadísticas, ajustes, nombres y la partida en curso. Úsala para no perder nada al cambiar de móvil o reinstalar.</p><div class="mrow"><button id="b_exp">⬇ Exportar copia</button><button id="b_imp">⬆ Importar copia</button></div>`,null);if(ng){['m_cancel','m_undo','m_rv'].forEach(i=>$(i).style.display='none');$('m_res').textContent='↩ Volver'}
 $('m_res').onclick=ng?startScreen:()=>{closeMenu();setPause(false)};$('b_exp').onclick=exportBackup;$('b_imp').onclick=importBackup;[0,1,2,3].forEach(p=>$('nm'+p).oninput=e=>{NAMES[p]=cleanName(e.target.value)||DEFN[p];localStorage.setItem('domino.names',JSON.stringify(NAMES));buildLabels();updLabels()});$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
-$('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;$('m_rv').onclick=review;
+$('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;$('m_rv').onclick=review;$('m_rep').onclick=()=>showReport(openMenu);
 $('o_auto').onchange=e=>{G.auto=e.target.checked;updPanel();log('sistema',G.auto?'La IA juega por ti':'Vuelves a jugar tú');if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('o_spd').oninput=e=>spd(+e.target.value);$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
 $('o_tgt').onchange=e=>{TARGET=+e.target.value;localStorage.setItem('domino.target',TARGET);updScore()};
@@ -271,7 +272,7 @@ $('modal').classList.add('hidden');$('review').classList.remove('hidden');log('s
 function exitReview(play){const n=G.hist.length,i=play?G.rv:n-1;G.reviewing=false;$('review').classList.add('hidden');$('coach').classList.add('hidden');resize();
 if(G.reviewEnd){G.rvAll=true;showStep(n-1);$('coach').classList.add('hidden');resize();showEnd();return}
 if(play){G.hist.length=i+1;G.undo=[];log('juego',`Se juega de nuevo desde el paso ${i}`)}const s=G.hist[i].s;restore(s)}
-function showEnd(){showModal(...G.endArgs);$('m_rev').onclick=review}
+function showEnd(){showModal(...G.endArgs);$('m_rev').onclick=review;$('m_rep2').onclick=()=>showReport(showEnd)}
 
 const DEFN=['Tú','Rival Este','Compañero','Rival Oeste'];
 const cleanName=s=>String(s||'').replace(/[<>&"]/g,'').trim().slice(0,14);
@@ -287,7 +288,58 @@ $('iy').onclick=()=>{G.gen++;Object.keys(localStorage).filter(k=>k.startsWith('d
 function labPos(p){const n=Math.max(1,G.hands[p].length),rv=G.reveal,sp=p===0?(rv?1.6:1.72):1.45,half=(n-1)/2*sp+.75;
 return[[V(-half-.5,rv?.3:1.7,rv?11.4:11.3),'translate(-100%,-50%)'],[V(15.3,.4,-half-.5),'translate(-50%,-100%)'],[V(half+.5,rv?.3:1.3,-12.3),'translate(0,-50%)'],[V(-15.3,.4,half+.5),'translate(-50%,0)']][p]}
 
-function newMatch(){G.menu=false;setPause(false);log('sistema',`Nueva partida a ${TARGET} puntos`);G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
+const TUTB=350;
+const SEAT=['Sur','Este','Norte','Oeste'];
+function compareR(fb,fc){const o=[];if(fb.dom&&!fc.dom)o.push('Con ella dominabas y ganabas la mano.');
+if(fb.nextPlay>fc.nextPlay)o.push(`Te deja más fichas que casan con los extremos (${fb.nextPlay} frente a ${fc.nextPlay}): menos riesgo de pasar.`);
+if(fb.lv!=null&&fc.lv!=null&&fb.cntLv>fc.cntLv)o.push(`Deja abierto un número del que llevas más fichas (el ${fb.lv}: ${fb.cntLv}, frente al ${fc.lv}: ${fc.cntLv}).`);
+if(fb.pips>=fc.pips+3)o.push(`Te quitas una ficha de más puntos (${fb.pips} frente a ${fc.pips}) por si la mano se cierra.`);
+if(fb.variety>fc.variety)o.push('Conservas más variedad de números en la mano para responder a lo que salga.');
+if(fb.dbl&&!fc.dbl)o.push('Te quitas un doble, que es la ficha más fácil de que se quede atrapada.');return o}
+function evalHuman(m){const an=G.tut;if(!an||an.length<2)return{only:true};const best=an[0],ch=an.find(x=>x.m.id===m.id&&x.m.side===m.side)||best,loss=Math.max(0,(best.v+best.b)-(ch.v+ch.b));let why='',because=[],against=[];
+if(ch!==best){const rb=reasons(feats(0,G,best.m,brains[0]),true,0),rc=reasons(feats(0,G,m,brains[0]),true,0);because=rb.filter(r=>r.s>0&&!rc.some(q=>q.t===r.t)).map(r=>r.t);for(const t of compareR(feats(0,G,best.m,brains[0]),feats(0,G,m,brains[0])))if(!because.some(b=>b.slice(0,20)===t.slice(0,20)))because.push(t);because=because.slice(0,4);against=rc.filter(r=>r.s<0&&!rb.some(q=>q.t===r.t)).map(r=>r.t);why=against[0]||because[0]||''}
+return{played:mName(m,G.ends),because,against,best:mName(best.m,G.ends),ok:ch===best,loss:+loss.toFixed(1),opts:an.slice(0,4).map(x=>[mName(x.m,G.ends),+(x.v+x.b).toFixed(1)]),why}}
+const curRec=()=>G.rec&&G.rec.length?G.rec[G.rec.length-1]:null;
+function recMove(o){const r=curRec();if(r)r.moves.push(o)}
+function decisions(){const out=[];(G.rec||[]).forEach(h=>h.moves.forEach((mv,i)=>{if(mv.p===0&&mv.ev&&!mv.ev.only)out.push({h:h.n,i:i+1,mv})}));return out}
+function adviceList(ds){const bad=ds.filter(d=>d.mv.ev.loss>=2),c=re=>bad.filter(d=>re.test([...(d.mv.ev.because||[]),...(d.mv.ev.against||[]),d.mv.ev.why].join(' '))).length,a=[];
+if(c(/compañero/i)>=2)a.push('Respeta el número de tu compañero: tapárselo o dejarle números a los que ya pasó le corta el juego.');
+if(c(/pasar/i)>=2)a.push('Antes de jugar, mira qué te queda: procura tener ficha para los dos extremos y no quedarte sin salida.');
+if(c(/doble/i)>=2)a.push('Suelta los dobles antes: un doble solo casa con un número y es fácil que se quede atrapado.');
+if(c(/rival/i)>=2)a.push('Fíjate en el número que juega el rival y tápaselo cuando puedas.');
+if(c(/gorda|puntos/i)>=2)a.push('Cuando los rivales van cortos de fichas, suelta las gordas: si cierran, te las cuentan.');
+if(c(/pasó|pasar otra vez/i)>=1)a.push('Cuando un rival pasa a un número, apúntalo y vuelve a ponérselo ("ahórcalo").');
+if(!a.length&&bad.length)a.push('Revisa tus jugadas marcadas con ⚠️ en el repaso: el tutor explica en cada una qué conseguía la alternativa.');
+if(!bad.length&&ds.length)a.push('¡Muy buena partida! Casi todas tus decisiones coinciden con el tutor.');return a}
+function matchText(){const d=new Date(),L=[],nm=p=>`${NAMES[p]} (${SEAT[p]})`,ds=decisions();
+L.push(`PARTIDA DE DOMINÓ POR PAREJAS — ${d.toLocaleString()}`,'',
+'Para el analista (experto o IA): soy el jugador Sur. Analiza mis decisiones mano a mano: dime qué jugadas fueron errores, qué habría jugado un experto y por qué, y qué patrones debo corregir. Ten en cuenta qué podía saber yo en cada momento (solo mis fichas, las jugadas y los pases), no las fichas ocultas.','',
+'REGLAS: dominó por parejas, doble seis, estilo español/latino. 4 jugadores, 7 fichas cada uno, sin pozo. Turno antihorario: Sur → Este → Norte → Oeste. Primera mano sale el 6|6 obligatorio; después sale quien ganó la mano anterior. Dominó: la pareja ganadora suma los puntos de la pareja rival. Tranque: gana la pareja con menos puntos y suma los de la rival. Partida a '+TARGET+'.','',
+`PAREJAS: ${nm(0)} y ${nm(2)} contra ${nm(1)} y ${nm(3)}.`,`Marcador: Nosotros ${G.scores[0]} – Ellos ${G.scores[1]}.`,'');
+(G.rec||[]).forEach(h=>{L.push(`=== MANO ${h.n} · sale ${NAMES[h.starter]} ===`,'Fichas iniciales:');[0,1,2,3].forEach(p=>L.push(`  ${nm(p)}: ${h.init[p].join(' ')}`));L.push('Jugadas (extremos de la mesa tras cada jugada):');
+h.moves.forEach((mv,i)=>{let s=`  ${String(i+1).padStart(2)}. ${NAMES[mv.p]}: `+(mv.pass?`pasa (extremos ${mv.ends})`:`${mv.t}${mv.on==null?' de salida':' sobre el '+mv.on} → ${mv.ends}`);
+if(mv.ev&&!mv.ev.only){if(mv.ev.ok)s+='   [tutor: ✓ mejor jugada]';else{s+=`\n        TUTOR: Moviste ${mv.ev.played||mv.t}. Debiste mover ${mv.ev.best} (≈${mv.ev.loss} pts mejor de media).`;(mv.ev.because||[]).forEach(t=>s+=`\n          + ${t}`);(mv.ev.against||[]).forEach(t=>s+=`\n          - Tu jugada: ${t}`);if(!(mv.ev.because||[]).length&&!(mv.ev.against||[]).length)s+='\n          + Las simulaciones de las fichas ocultas le dan mejor resultado.'}s+=`\n        opciones valoradas: ${mv.ev.opts.map(o=>o[0]+' ('+(o[1]>=0?'+':'')+o[1]+')').join(', ')}`}L.push(s)});
+const r=h.result;if(r){L.push(`Resultado: ${r.type==='dominó'?'dominó de '+r.by:'tranque'}. ${r.win<0?'Empate, nadie suma.':(r.win===0?'Nosotros':'Ellos')+' suman '+r.pts+'.'} Marcador ${r.scores[0]}-${r.scores[1]}.`);L.push('Fichas que quedaron: '+[0,1,2,3].map(p=>`${NAMES[p]}: ${r.left[p].join(' ')||'—'} (${r.pips[p]})`).join(' · '))}else L.push('(mano en curso)');L.push('')});
+const ok=ds.filter(x=>x.mv.ev.ok).length,loss=ds.reduce((s,x)=>s+x.mv.ev.loss,0);
+L.push('=== RESUMEN DEL TUTOR ===',`Decisiones con alternativa: ${ds.length}. Coinciden con el tutor: ${ok} (${ds.length?Math.round(ok/ds.length*100):0}%). Pérdida total estimada: ${loss.toFixed(1)} puntos.`);
+adviceList(ds).forEach(a=>L.push('- '+a));
+L.push('',`Estilo detectado por mi compañero IA (tras ${Math.round(learner.d.hands)} manos): agresividad ${Math.round(learner.aggr()*100)}%, apoyo al compañero ${Math.round(learner.sup()*100)}%, defensa ${Math.round(learner.kill()*100)}%, fiabilidad de la salida ${Math.round(learner.rel()*100)}%.`,
+'','Nota: las valoraciones del tutor son la media de puntos de miles de simulaciones de las fichas ocultas (Monte Carlo); son estimaciones, no verdades absolutas.');
+return L.join('\n')}
+function saveText(t,name){if(window.AndroidBridge&&AndroidBridge.saveFile)AndroidBridge.saveFile(t,name,'text/plain');else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);onFileSaved(true)}}
+window.onFileSaved=ok=>{log('sistema',ok?'Partida exportada':'Exportación cancelada');const b=$('r_save');if(b)b.textContent=ok?'✅ Guardada':'⬇ Guardar .txt'};
+function shareText(t){if(window.AndroidBridge&&AndroidBridge.shareText)AndroidBridge.shareText(t);else if(navigator.share)navigator.share({title:'Partida de dominó',text:t}).catch(()=>{});else copyText(t,'r_share')}
+function copyText(t,id){const done=()=>{const b=$(id);if(b)b.textContent='✅ Copiado'};(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(done,()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();done()})}
+function showReport(back){const ds=decisions(),ok=ds.filter(x=>x.mv.ev.ok).length,loss=ds.reduce((s,x)=>s+x.mv.ev.loss,0),top=ds.filter(x=>x.mv.ev.loss>=2).sort((a,b)=>b.mv.ev.loss-a.mv.ev.loss).slice(0,5);
+const pct=ds.length?Math.round(ok/ds.length*100):0;
+showModal('📊 Informe del tutor',`<p>Decisiones con alternativa: <b>${ds.length}</b> · coinciden con el tutor: <b>${ok} (${pct}%)</b> · pérdida estimada: <b>${loss.toFixed(1)} pts</b>.</p>
+${top.length?`<h4>Tus jugadas más mejorables</h4><ul>${top.map(x=>{const e=x.mv.ev,b=e.because||[],a=e.against||[];return`<li><b>Mano ${x.h}, jugada ${x.i}.</b> Moviste <b>${e.played||x.mv.t}</b>. Debiste mover <b>${e.best}</b> (≈${e.loss} pts mejor de media) porque:<ul>${b.map(t=>`<li class="pos">${t}</li>`).join('')}${a.map(t=>`<li class="neg">Tu jugada: ${t}</li>`).join('')}${!b.length&&!a.length?'<li>Las simulaciones de las fichas ocultas le dan mejor resultado.</li>':''}</ul></li>`}).join('')}</ul>`:''}
+<h4>Consejos</h4><ul>${adviceList(ds).map(a=>`<li>${a}</li>`).join('')||'<li>Juega alguna mano para tener informe.</li>'}</ul>
+<h4>Exportar para un experto</h4><p class="small">Texto completo de la partida: fichas iniciales, cada jugada y pase, valoración del tutor en tus decisiones y resultado. Puedes enviárselo a un jugador experto o pegarlo en una IA como Claude para que lo analice.</p>
+<div class="mrow"><button id="r_save">⬇ Guardar .txt</button><button id="r_share">📤 Compartir</button><button id="r_copy">📋 Copiar</button><button id="r_back">Volver</button></div>`,null);
+const name=`domino-partida-${new Date().toISOString().slice(0,16).replace(/[T:]/g,'-')}.txt`;$('r_save').onclick=()=>saveText(matchText(),name);$('r_share').onclick=()=>shareText(matchText());$('r_copy').onclick=()=>copyText(matchText(),'r_copy');$('r_back').onclick=back||openMenu}
+
+function newMatch(){G.menu=false;G.rec=[];setPause(false);log('sistema',`Nueva partida a ${TARGET} puntos`);G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
 const deck=[...Array(28).keys()];for(let i=27;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}
 G.hands=[0,1,2,3].map(p=>deck.slice(p*7,p*7+7).sort((x,y)=>x-y));G.init=G.hands.map(h=>h.slice());
@@ -295,26 +347,26 @@ Object.assign(G,{tut:null,ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],
 brains.forEach(b=>b.reset());R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.3,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)));m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 if(G.lastWinner<0){G.turn=G.hands.findIndex(h=>h.includes(27));G.forced=27}else{G.turn=G.lastWinner;G.forced=null}
 updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900);if(gen!==G.gen)return;
-msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];G.hist=[];pushHist('Reparto de fichas',`<p>Sale ${NAMES[G.turn]}${G.forced!=null?' con el 6|6':''}.</p>`,G.turn);log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
+msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];G.hist=[];if(!G.rec)G.rec=[];G.rec.push({n:G.handNo,starter:G.turn,init:G.hands.map(h=>h.map(id=>T[id].join('|'))),moves:[],result:null});pushHist('Reparto de fichas',`<p>Sale ${NAMES[G.turn]}${G.forced!=null?' con el 6|6':''}.</p>`,G.turn);log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
 async function runLoop(gen){try{while(true){if(gen!==G.gen)return;G.phase='play';saveGame();updCounter();const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
-if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;pushHist(p===0?'Pasas':`${NAMES[p]} pasa`,`<p>No tiene ninguna ficha con el ${G.ends[0]} ni con el ${G.ends[1]}. Apúntalo: ya sabes que le faltan esos números.</p>`,(p+1)%4);await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){G.undo.push({s:snap(),h:G.hist.length});m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);G.histE=humanExpl(m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m);G.histE=G.lastExpl}
+if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;recMove({p,pass:true,ends:G.ends.join('-')});pushHist(p===0?'Pasas':`${NAMES[p]} pasa`,`<p>No tiene ninguna ficha con el ${G.ends[0]} ni con el ${G.ends[1]}. Apúntalo: ya sabes que le faltan esos números.</p>`,(p+1)%4);await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
+let m;if(p===0&&!G.auto){G.undo.push({s:snap(),h:G.hist.length});m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);G.evRec=evalHuman(m);G.histE=humanExpl(m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=brains[p].decide(G);G.lastExpl=explainAI(p,m);G.histE=G.lastExpl}
 doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}catch(e){log('error','Error en la partida: '+(e.stack||e))}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
 if(!before)G.lead={p,id:m.id,forced:G.forced!=null};G.forced=null;G.passes=0;G.hands[p].splice(G.hands[p].indexOf(m.id),1);G.played.push(m.id);G.sig[p]=G.ends[m.side<0?0:m.side];
 brains.forEach(b=>b.see(p,m.id,m.side,before,G.ends));G.place[m.id]={x:spot.x,z:spot.z,r:spot.r};setTimeout(()=>sfx(260+Math.random()*60),480*SPEED);log('juego',`${NAMES[p]} juega ${T[m.id].join('|')}${m.side<0?' (salida)':' sobre el '+before[m.side]}`);tween(R.meshes[m.id],V(spot.x,H/2,spot.z),qFlat(spot.r),520,2.2);layoutHands();updLabels();
-const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`);pushHist(`${p===0?'Tú juegas':NAMES[p]+' juega'} ${a}|${b}${before?' sobre el '+before[m.side]:' de salida'}`,G.histE||'',(p+1)%4);G.histE=''}
+const[a,b]=T[m.id];msg(`${NAMES[p]} juega ${a}|${b}`);if(p!==0||G.auto)bubble(p,`${a}|${b}`);recMove({p,t:`${a}|${b}`,on:before?before[m.side]:null,ends:G.ends.join('-'),ev:p===0&&!G.auto?G.evRec:null});G.evRec=null;pushHist(`${p===0?'Tú juegas':NAMES[p]+' juega'} ${a}|${b}${before?' sobre el '+before[m.side]:' de salida'}`,G.histE||'',(p+1)%4);G.histE=''}
 async function endHand(dom){const r=result(G.hands,dom);G.reveal=true;G.turn=-1;layoutHands();updLabels();
 if(r.win>=0)G.scores[r.win]+=r.pts;
 if(dom>=0)G.lastWinner=dom;else if(r.win>=0){const a=r.win,b=a+2;G.lastWinner=pipsOf(G.hands[a])<=pipsOf(G.hands[b])?a:b}else G.lastWinner=(G.starter+1)%4;
-G.undo=[];if(!G.auto)learner.endHand(G);updScore();updCounter();
+G.undo=[];{const cr=curRec();if(cr)cr.result={type:dom>=0?'dominó':'tranque',by:dom>=0?NAMES[dom]:null,win:r.win,pts:r.pts,left:G.hands.map(h=>h.map(id=>T[id].join('|'))),pips:G.hands.map(pipsOf),scores:G.scores.slice()}}if(!G.auto)learner.endHand(G);updScore();updCounter();
 const over=G.scores.some(s=>s>=TARGET);let title=dom>=0?`¡Dominó de ${NAMES[dom]}!`:'¡Tranque!';
 const rows=[0,1,2,3].map(p=>`<tr><td>${NAMES[p]}</td><td>${G.hands[p].map(id=>T[id].join('|')).join('  ')||'—'}</td><td>${pipsOf(G.hands[p])} pts</td></tr>`).join('');
 let body=`<table>${rows}</table><p>${r.win<0?'Empate a puntos: nadie suma.':`<b>${r.win===0?'Nosotros':'Ellos'}</b> sumáis ${r.pts} puntos.`}</p>`;
 if(!G.auto&&learner.d.hands>=1)body+=`<p style="opacity:.8">Tu compañero ha actualizado lo que sabe de tu forma de jugar.</p>`;
 if(over){const won=G.scores[0]>=TARGET;stats(won?'w':'l');title=won?'🏆 ¡Ganáis la partida!':'Perdéis la partida';body+=`<p>Resultado final: ${G.scores[0]} – ${G.scores[1]}</p>`}
-G.phase='end';if(over)localStorage.removeItem('domino.save');else saveGame();log('mano',`${title.replace(/<[^>]+>/g,'')} · ${G.scores[0]}-${G.scores[1]}`);sfx(660,.15,'sine');updPanel();await sleep(1100);G.endArgs=[title,body+'<div class="mrow"><button id="m_rev">🔍 Repasar la mano</button></div>',over?'Nueva partida':'Siguiente mano',over?newMatch:startHand];showEnd()}
+G.phase='end';if(over)localStorage.removeItem('domino.save');else saveGame();log('mano',`${title.replace(/<[^>]+>/g,'')} · ${G.scores[0]}-${G.scores[1]}`);sfx(660,.15,'sine');updPanel();await sleep(1100);G.endArgs=[title,body+'<div class="mrow"><button id="m_rev">🔍 Repasar la mano</button><button id="m_rep2">📊 Informe</button></div>',over?'Nueva partida':'Siguiente mano',over?newMatch:startHand];showEnd()}
 function showModal(t,b,btn,fn){if(t!=='📜 Registro')LOG.open=false;$('mt').innerHTML=t;$('mb').innerHTML=b;$('mok').style.display=btn?'':'none';$('mok').textContent=btn||'';$('mok').onclick=fn;$('modal').classList.remove('hidden')}
 const RULES=`<p>Variante: <b>dominó por parejas, estilo español/latino, doble seis</b>.</p><ul>
 <li>4 jugadores en 2 parejas: tú y tu compañero (enfrente) contra los rivales de los lados.</li>
