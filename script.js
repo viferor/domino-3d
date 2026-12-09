@@ -149,7 +149,7 @@ function onHover(e){const p=G.resolve&&pick(e);R.renderer.domElement.style.curso
 function onPointer(e){if(!G.resolve)return;const p=pick(e);if(!p){hideGhosts();if(G.hint!=null&&!G.tutor){G.hint=null;layoutHands()}return}if(p.bad){msg('Esa ficha no casa con ningún extremo');buzz(40);return}buzz(12);
 if(p.ghost)return finishHuman(p.ghost.userData.move);const opts=G.humanMoves.filter(m=>m.id===p.id);if(opts.length===1)finishHuman(opts[0]);else{G.hint=p.id;layoutHands();showGhosts(opts);msg('Toca el extremo dorado donde colocarla')}}
 function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=null;hideGhosts();r(m)}
-function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
+function humanMove(ms){G.tut=null;G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
 function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function msg(t){$('msg').textContent=t}
 function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
@@ -192,7 +192,7 @@ if(f.pips>=9&&f.oppLow)add('heavy',1,`Los rivales van cortos de fichas: suelta u
 if(priv&&f.control)add('control',1,`Nadie más tiene fichas del ${f.lv}: controlas ese extremo.`);
 if(f.tranque)add('tranque',0,'Esta ficha cierra el juego (tranque): gana la pareja que sume menos puntos.');
 return r}
-const mName=(m,before)=>`${T[m.id][0]}|${T[m.id][1]}`+(m.side<0?' de salida':` sobre el ${before[m.side]}`);
+const mName=(m,before)=>`${T[m.id][0]}|${T[m.id][1]}`+(m.side<0||!before?' de salida':` sobre el ${before[m.side]}`);
 const li=r=>`<li class="${r.s>0?'pos':r.s<0?'neg':''}">${r.t}</li>`;
 function coach(t,html){$('ct').innerHTML=t;$('cb').innerHTML=html;$('coach').classList.remove('hidden');resize()}
 function tutorAdvise(){const br=brains[0],best=br.decide(G,350),an=br.anal,ms=G.humanMoves;G.hint=best.id;layoutHands();G.tut=an;
@@ -291,7 +291,7 @@ function newMatch(){G.menu=false;setPause(false);log('sistema',`Nueva partida a 
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
 const deck=[...Array(28).keys()];for(let i=27;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}
 G.hands=[0,1,2,3].map(p=>deck.slice(p*7,p*7+7).sort((x,y)=>x-y));G.init=G.hands.map(h=>h.slice());
-Object.assign(G,{ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null,reveal:false,playable:null,hint:null,arms:null,place:{},menu:false});
+Object.assign(G,{tut:null,ends:null,played:[],passes:0,sig:[-1,-1,-1,-1],log:[],lead:null,reveal:false,playable:null,hint:null,arms:null,place:{},menu:false});
 brains.forEach(b=>b.reset());R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.3,H/2+(i/7|0)*H,0);m.quaternion.copy(qFlat(Math.PI/2).multiply(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),Math.PI)));m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 if(G.lastWinner<0){G.turn=G.hands.findIndex(h=>h.includes(27));G.forced=27}else{G.turn=G.lastWinner;G.forced=null}
 updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900);if(gen!==G.gen)return;
