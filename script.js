@@ -2,7 +2,7 @@
 const L=2.6,W=1.3,H=0.46,GAP=0.07,LIMIT=10.8,BONUS=20;let TARGET=+(localStorage.getItem('domino.target')||100);
 const T=[];for(let a=0;a<7;a++)for(let b=a;b<7;b++)T.push([a,b]);
 const PIPS=T.map(t=>t[0]+t[1]);
-const NAMES=['Tú','Rival Este','Compañero','Rival Oeste'];
+let NAMES;try{NAMES=JSON.parse(localStorage.getItem('domino.names'))}catch(e){}if(!Array.isArray(NAMES)||NAMES.length!==4)NAMES=['Tú','Rival Este','Compañero','Rival Oeste'];
 const $=id=>document.getElementById(id);
 let SPEED=1;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms*SPEED));
@@ -103,12 +103,17 @@ for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(L,H,W),new THR
 R.ray=new THREE.Raycaster();R.ptr=new THREE.Vector2();
 r.domElement.addEventListener('pointerdown',onPointer);r.domElement.addEventListener('pointermove',onHover);
 addEventListener('resize',resize);resize();animate()}
-function resize(){const w=innerWidth,h=innerHeight,a=w/h,cam=R.camera;let k=Math.max(1,1.5/a)*(h<520?1.05:1);R.renderer.setSize(w,h);cam.aspect=a;
-const vis=id=>{const e=$(id);return e&&!e.classList.contains('hidden')&&!e.classList.contains('off')&&getComputedStyle(e).display!=='none'},rc=id=>$(id).getBoundingClientRect();
-let L0=0,R0=w;if(vis('coach'))L0=rc('coach').right+6;else if(h<520&&w>=700)L0=rc('controls').right+4;if(vis('panel')&&!(w<800&&h>=520))R0=Math.min(R0,rc('panel').left-6);if(vis('review')&&h<520)R0=Math.min(R0,rc('review').left-4);
-const set=()=>{cam.position.set(0,33*k*(h<520?1.1:1),25*k*(h<520?.92:1));cam.lookAt(0,0,1.6);cam.clearViewOffset();cam.updateProjectionMatrix();cam.updateMatrixWorld()};set();
-if(R0-L0<w-2){let mn=1e9,mx=-1e9;for(const x of[-18.5,18.5])for(const z of[-15,15]){const v=V(x,0,z).project(cam),px=(v.x+1)/2*w;mn=Math.min(mn,px);mx=Math.max(mx,px)}const tw=mx-mn,av=R0-L0-8;if(tw>av){k*=tw/av;set()}
-const off=Math.round(w/2-(L0+R0)/2);if(off)cam.setViewOffset(w,h,off,0,w,h);cam.updateProjectionMatrix()}}
+function resize(){const w=innerWidth,h=innerHeight,cam=R.camera;R.renderer.setSize(w,h);cam.aspect=w/h;
+const vis=id=>{const e=$(id);return e&&!e.classList.contains('hidden')&&!e.classList.contains('off')&&getComputedStyle(e).display!=='none'},rc=id=>$(id).getBoundingClientRect(),short=h<520&&w>=700;
+let T0=rc('top').bottom+4,B0=h-4,L0=4,R0=w-4;const cr=rc('controls');if(short)L0=cr.right+4;else B0=Math.min(B0,cr.top-4);
+if(vis('review')){const r=rc('review');if(short)R0=Math.min(R0,r.left-4);else B0=Math.min(B0,r.top-4)}
+if(vis('panel')){const r=rc('panel');if(w<800&&h>=520)B0=Math.min(B0,r.top-4);else R0=Math.min(R0,r.left-6)}
+let rects=[[L0,T0,R0,B0]];if(vis('coach')){const c=rc('coach');rects=w<800&&h>=520?[[L0,T0,R0,Math.min(B0,c.top-4)]]:[[Math.max(L0,c.right+6),T0,R0,B0],[L0,Math.max(T0,c.bottom+6),R0,B0]]}
+const pts=[];for(const x of[-18.6,18.6])for(const z of[-15,15])for(const y of[-.6,.9])pts.push(V(x,y,z));for(const x of[-6.5,6.5]){pts.push(V(x,2.9,-12.3));pts.push(V(x,3.3,11.3))}
+const place=k=>{cam.position.set(0,33*k,25*k);cam.lookAt(0,0,1.2);cam.clearViewOffset();cam.updateProjectionMatrix();cam.updateMatrixWorld()};
+const bbox=()=>{let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of pts){const v=p.clone().project(cam),x=(v.x+1)/2*w,y=(1-v.y)/2*h;a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,y);d=Math.max(d,y)}return[a,c,b,d]};
+let best=null;for(const r of rects){if(r[2]-r[0]<80||r[3]-r[1]<80)continue;let k=1;for(let it=0;it<4;it++){place(k);const bb=bbox(),sc=Math.min((r[2]-r[0])/(bb[2]-bb[0]),(r[3]-r[1])/(bb[3]-bb[1]));k=Math.max(.45,k/sc)}if(!best||k<best.k)best={k,r}}
+if(!best)best={k:1,r:[0,0,w,h]};place(best.k);const bb=bbox(),r=best.r;cam.setViewOffset(w,h,(bb[0]+bb[2])/2-(r[0]+r[2])/2,(bb[1]+bb[3])/2-(r[1]+r[3])/2,w,h);cam.updateProjectionMatrix()}
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function qBasis(x,y){const z=x.clone().cross(y);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
 const qFlat=r=>new THREE.Quaternion().setFromAxisAngle(V(0,1,0),r);
@@ -147,9 +152,8 @@ function finishHuman(m){const r=G.resolve;G.resolve=null;G.playable=null;G.hint=
 function humanMove(ms){G.playable=new Set(ms.map(m=>m.id));G.humanMoves=ms;G.hint=null;layoutHands();msg(G.forced!=null?'Sales tú: juega el 6|6':'Tu turno: elige una ficha');if(G.tutor)tutorAdvise();return new Promise(r=>G.resolve=r)}
 function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function msg(t){$('msg').textContent=t}
-const ANCH=[V(-7.6,.5,12.6),V(15.3,.5,6.6),V(6.6,.5,-12.3),V(-15.3,.5,-6.6)];
 function buildLabels(){$('labels').innerHTML=NAMES.map((n,p)=>`<div class="lab t${p%2}" id="lab${p}">${n}<small id="cn${p}"></small><div class="bub" id="bub${p}"></div></div>`).join('')}
-function placeLabels(){const w=innerWidth,h=innerHeight;ANCH.forEach((a,p)=>{const el=$('lab'+p);if(!el)return;const v=a.clone().project(R.camera);el.style.left=Math.min(w-60,Math.max(60,(v.x+1)/2*w))+'px';el.style.top=Math.min(h-20,Math.max(20,(1-v.y)/2*h))+'px'})}
+function placeLabels(){const w=innerWidth,h=innerHeight;[0,1,2,3].forEach(p=>{const el=$('lab'+p);if(!el)return;const[a,tr]=labPos(p),v=a.clone().project(R.camera);el.style.transform=tr+(el.classList.contains('on')?' scale(1.06)':'');el.style.left=Math.min(w-10,Math.max(10,(v.x+1)/2*w))+'px';el.style.top=Math.min(h-10,Math.max(10,(1-v.y)/2*h))+'px'})}
 function updLabels(){for(let p=0;p<4;p++){$('cn'+p).textContent=G.hands[p].length+' fichas';$('lab'+p).classList.toggle('on',G.turn===p&&!G.reveal)}}
 function bubble(p,t){const b=$('bub'+p);b.textContent=t;b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),1300*SPEED)}
 function updScore(){$('s0').textContent=G.scores[0];$('s1').textContent=G.scores[1];$('hand').textContent=`Mano ${G.handNo} · partida a ${TARGET}`}
@@ -242,13 +246,13 @@ function clearBoard(){R.meshes.forEach((m,i)=>{m.position.set((i%7-3)*.4,H/2+(i/
 function confirmBox(t,fn){showModal('¿Seguro?',`<p>${t}</p><div class="mrow"><button id="cy">Sí</button><button id="cn">No</button></div>`,null);$('cy').onclick=fn;$('cn').onclick=openMenu}
 const inGame=()=>G.handNo>0&&!G.scores.some(s=>s>=TARGET);
 function cancelMatch(){G.gen++;Object.assign(G,{resolve:null,playable:null,paused:false,menu:false,handNo:0,scores:[0,0],hands:[[],[],[],[]],played:[],ends:null,turn:-1,lastWinner:-1});setPause(false);localStorage.removeItem('domino.save');hideGhosts();clearBoard();updScore();updLabels();updCounter();$('coach').classList.add('hidden');resize();log('sistema','Partida cancelada');msg('Partida cancelada');startScreen()}
-function startScreen(){const sv=localStorage.getItem('domino.save');showModal('Dominó 3D por parejas',`<p>Dominó por parejas estilo español/latino. Tu compañero IA aprende tu forma de jugar y el tutor te enseña.</p><div class="menu">${sv?'<button id="m_res">▶ Reanudar partida guardada</button>':''}<button id="m_new">🆕 Nueva partida</button><button id="m_rules">📖 Reglas</button></div>`,null);
+function startScreen(){const sv=localStorage.getItem('domino.save');showModal('Dominó 3D por parejas',`<p>Dominó por parejas estilo español/latino. Tu compañero IA aprende tu forma de jugar y el tutor te enseña.</p><div class="menu">${sv?'<button id="m_res">▶ Reanudar partida guardada</button>':''}<button id="m_new">🆕 Nueva partida</button><button id="m_rules">📖 Reglas</button><button id="m_set">⚙ Ajustes, nombres y copia de seguridad</button></div>`,null);$('m_set').onclick=openMenu;
 if(sv)$('m_res').onclick=resumeSaved;$('m_new').onclick=newMatch;$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',startScreen)}
 function closeMenu(){G.menu=false;$('modal').classList.add('hidden')}
-function openMenu(){if(!G.handNo)return startScreen();G.menu=true;LOG.open=false;
+function openMenu(){const ng=!G.handNo;G.menu=!ng;LOG.open=false;
 showModal('Menú',`<div class="menu"><button id="m_res">▶ Reanudar</button><button id="m_new">🆕 Nueva partida</button><button id="m_cancel">✖ Cancelar partida</button><button id="m_undo">↶ Deshacer mi última jugada</button><button id="m_rv">🔍 Repasar la mano (rebobinar / avanzar)</button><button id="m_rules">📖 Reglas</button><button id="m_log">📜 Registro${LOG.a.some(e=>e.type==='error')?' ⚠️':''}</button></div>
-<h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Velocidad 🐢 <input type="range" id="o_spd" min="1" max="10" value="${$('speed').value}"> 🐇</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div>`,null);
-$('m_res').onclick=()=>{closeMenu();setPause(false)};$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
+<h4>Ajustes</h4><div class="opts"><label><input type="checkbox" id="o_auto" ${G.auto?'checked':''}> La IA juega por mí (modo espectador)</label><label><input type="checkbox" id="o_snd" ${SND?'checked':''}> Sonido</label><label>Velocidad 🐢 <input type="range" id="o_spd" min="1" max="10" value="${$('speed').value}"> 🐇</label><label>Partida a <select id="o_tgt">${[100,150,200].map(v=>`<option ${v===TARGET?'selected':''}>${v}</option>`).join('')}</select> puntos</label><button id="o_forget" class="ghost">Olvidar lo aprendido de mí</button></div><h4>Nombres de los jugadores</h4><div class="opts names">${['Tú (abajo)','Rival de la derecha','Compañero (enfrente)','Rival de la izquierda'].map((t,p)=>`<label>${t}<input id="nm${p}" value="${NAMES[p]}" maxlength="14" autocomplete="off"></label>`).join('')}</div><h4>Copia de seguridad</h4><p class="small">Guarda en un archivo lo aprendido de ti, estadísticas, ajustes, nombres y la partida en curso. Úsala para no perder nada al cambiar de móvil o reinstalar.</p><div class="mrow"><button id="b_exp">⬇ Exportar copia</button><button id="b_imp">⬆ Importar copia</button></div>`,null);if(ng){['m_cancel','m_undo','m_rv'].forEach(i=>$(i).style.display='none');$('m_res').textContent='↩ Volver'}
+$('m_res').onclick=ng?startScreen:()=>{closeMenu();setPause(false)};$('b_exp').onclick=exportBackup;$('b_imp').onclick=importBackup;[0,1,2,3].forEach(p=>$('nm'+p).oninput=e=>{NAMES[p]=cleanName(e.target.value)||DEFN[p];localStorage.setItem('domino.names',JSON.stringify(NAMES));buildLabels();updLabels()});$('m_new').onclick=()=>inGame()?confirmBox('Se perderá la partida actual.',newMatch):newMatch();$('m_cancel').onclick=()=>confirmBox('Se cancelará la partida y se borrará la partida guardada.',cancelMatch);
 $('m_undo').onclick=()=>{closeMenu();undo()};$('m_rules').onclick=()=>showModal('Reglas',RULES,'Volver',openMenu);$('m_log').onclick=showLog;$('m_rv').onclick=review;
 $('o_auto').onchange=e=>{G.auto=e.target.checked;updPanel();log('sistema',G.auto?'La IA juega por ti':'Vuelves a jugar tú');if(G.auto&&G.resolve){const m=brains[0].decide(G);finishHuman(m)}};
 $('o_spd').oninput=e=>spd(+e.target.value);$('o_snd').onchange=e=>{SND=e.target.checked;localStorage.setItem('domino.sound',SND?'1':'0');sfx()};
@@ -268,6 +272,20 @@ function exitReview(play){const n=G.hist.length,i=play?G.rv:n-1;G.reviewing=fals
 if(G.reviewEnd){G.rvAll=true;showStep(n-1);$('coach').classList.add('hidden');resize();showEnd();return}
 if(play){G.hist.length=i+1;G.undo=[];log('juego',`Se juega de nuevo desde el paso ${i}`)}const s=G.hist[i].s;restore(s)}
 function showEnd(){showModal(...G.endArgs);$('m_rev').onclick=review}
+
+const DEFN=['Tú','Rival Este','Compañero','Rival Oeste'];
+const cleanName=s=>String(s||'').replace(/[<>&"]/g,'').trim().slice(0,14);
+function backupData(){const d={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('domino.'))d[k]=localStorage.getItem(k)}return JSON.stringify({app:'domino-3d',v:1,date:new Date().toISOString(),data:d})}
+function exportBackup(){const j=backupData(),name=`domino-backup-${new Date().toISOString().slice(0,10)}.json`;log('sistema','Exportando copia de seguridad');
+if(window.AndroidBridge)AndroidBridge.exportBackup(j,name);else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);onBackupExported(true)}}
+function importBackup(){if(window.AndroidBridge)AndroidBridge.importBackup();else{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(f)f.text().then(onBackupImported)};i.click()}}
+window.onBackupExported=ok=>{log('sistema',ok?'Copia de seguridad exportada':'Exportación cancelada');const b=$('b_exp');if(b)b.textContent=ok?'✅ Copia guardada':'⬇ Exportar copia'};
+window.onBackupError=e=>{log('error','Copia de seguridad: '+e);showModal('No se pudo completar',`<p>${String(e).replace(/</g,'&lt;')}</p>`,'Volver',openMenu)};
+window.onBackupImported=t=>{let o;try{o=JSON.parse(t)}catch(e){return onBackupError('El archivo no es una copia válida.')}if(!o||o.app!=='domino-3d'||!o.data)return onBackupError('Ese archivo no es una copia de seguridad de Dominó 3D.');
+showModal('Importar copia',`<p>Copia del ${new Date(o.date).toLocaleString()}.</p><p>Se sustituirán lo aprendido, estadísticas, ajustes, nombres, registro y partida guardada actuales.</p><div class="mrow"><button id="iy">Importar</button><button id="in">Cancelar</button></div>`,null);
+$('iy').onclick=()=>{G.gen++;Object.keys(localStorage).filter(k=>k.startsWith('domino.')).forEach(k=>localStorage.removeItem(k));for(const[k,v]of Object.entries(o.data))if(k.startsWith('domino.'))localStorage.setItem(k,v);localStorage.setItem('domino.imported',o.date||'1');location.reload()};$('in').onclick=openMenu};
+function labPos(p){const n=Math.max(1,G.hands[p].length),rv=G.reveal,sp=p===0?(rv?1.6:1.72):1.45,half=(n-1)/2*sp+.75;
+return[[V(-half-.5,rv?.3:1.7,rv?11.4:11.3),'translate(-100%,-50%)'],[V(15.3,.4,-half-.5),'translate(-50%,-100%)'],[V(half+.5,rv?.3:1.3,-12.3),'translate(0,-50%)'],[V(-15.3,.4,half+.5),'translate(-50%,0)']][p]}
 
 function newMatch(){G.menu=false;setPause(false);log('sistema',`Nueva partida a ${TARGET} puntos`);G.scores=[0,0];G.handNo=0;G.lastWinner=-1;startHand()}
 async function startHand(){const gen=++G.gen;$('modal').classList.add('hidden');hideGhosts();G.resolve=null;G.handNo++;updScore();
@@ -312,5 +330,5 @@ $('menu').onclick=openMenu;$('rev').onclick=()=>G.reviewing?exitReview(false):re
 spd=v=>{SPEED=3*Math.pow(.7,v-1);$('speed').value=v;$('spv').textContent=['','Muy lento','Muy lento','Lento','Lento','Normal','Normal','Rápido','Rápido','Muy rápido','Muy rápido'][v];localStorage.setItem('domino.speed',v)};spd(+(localStorage.getItem('domino.speed')||4));$('speed').oninput=e=>spd(+e.target.value);
 $('hint').onclick=()=>{if(G.resolve)tutorAdvise()};$('tutor').onchange=e=>{G.tutor=e.target.checked;if(G.tutor&&G.resolve)tutorAdvise();if(!G.tutor){$('coach').classList.add('hidden');resize()}};$('pause').onclick=()=>setPause(!G.paused);$('step').onchange=e=>G.step=e.target.checked;$('cclose').onclick=()=>{$('coach').classList.add('hidden');resize()};
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key===' '){e.preventDefault();setPause(!G.paused)}else if(e.key==='z'&&(e.ctrlKey||e.metaKey)||e.key==='u')undo();else if(e.key==='Escape')$('modal').classList.contains('hidden')?openMenu():G.menu&&closeMenu();else if(G.reviewing&&e.key==='ArrowLeft')showStep(G.rv-1);else if(G.reviewing&&e.key==='ArrowRight')showStep(G.rv+1);else if(e.key==='h')$('hint').click()});
-if(innerWidth<800||innerHeight<520)$('panel').classList.add('off');resize();startScreen()}
+if(innerWidth<1500||innerHeight<520)$('panel').classList.add('off');const imp=localStorage.getItem('domino.imported');if(imp){localStorage.removeItem('domino.imported');log('sistema','Copia de seguridad importada ('+imp+')')}resize();startScreen()}
 init();
