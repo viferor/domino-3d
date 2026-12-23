@@ -6,4 +6,4 @@ Abre `index.html` en el navegador (necesita conexión para cargar three.js desde
 
 - `index.html`: estructura e interfaz
 - `style.css`: estilos
-- `script.js`: reglas, escena 3D, IA (Monte Carlo con deducción de fichas por pases y salidas) y aprendizaje del compañero (guardado en localStorage)
+- `script.js`: reglas, escena 3D, IA (ISMCTS que deduce las manos ocultas por los pases y por cada jugada) y aprendizaje del compañero (guardado en localStorage)
