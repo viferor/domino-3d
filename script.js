@@ -19,6 +19,15 @@ function canP(h,e){for(const x of h)if(has(x,e[0])||has(x,e[1]))return true;retu
 function choose(p,h,ends,ms,sig,pr,hs){let best=ms[0],bs=-1e9;for(const m of ms){const[a,b]=T[m.id];let s=PIPS[m.id]*pr.hw+(a===b?pr.dw:0);
 if(m.side<0)s+=pr.kp*.5*Math.max(cnt(h,a,m.id),cnt(h,b,m.id));else{const lv=ends[m.side]===a?b:a;s+=pr.kp*cnt(h,lv,m.id);if(sig[(p+2)%4]===lv)s+=pr.sw;if(sig[(p+1)%4]===lv||sig[(p+3)%4]===lv)s-=pr.kw}
 if(hs&&m.side>=0){const e=play(ends,m.id,m.side);if(!canP(hs[(p+1)%4],e))s+=3;if(canP(hs[(p+2)%4],e))s+=.8}s+=Math.random()*pr.nz;if(s>bs){bs=s;best=m}}return best}
+const POL=[0.87,1.54,0.43,0.1,-0.03,0.18,0.01,-0.17,0.06,0.21,-0.34,0.15,0.51,-0.51,0.13,0.27,0.98,2.69,0.13,0.62,0.74,-0.55,-1.13,1.11],FB=new Float64Array(24),POOL=600;
+function fv(p,h,ends,m,sig,vd,pc,np,F){const[a,b]=T[m.id],nx=(p+1)%4,pt=(p+2)%4,pv=(p+3)%4,ps=PIPS[m.id]/5,db=a===b?1:0;F.fill(0);
+if(m.side<0){F[16]=ps;F[17]=db;F[18]=Math.max(cnt(h,a,m.id),cnt(h,b,m.id));F[23]=Math.min(cnt(h,a,m.id),cnt(h,b,m.id));return F}
+const v=ends[m.side],lv=a===v?b:a,ot=ends[1-m.side],cl=cnt(h,lv,m.id),co=cnt(h,ot,m.id);
+F[0]=ps;F[1]=db;F[2]=cl;F[3]=co;F[4]=cl+co===0&&h.length>1?1:0;F[5]=lv===sig[pt]?1:0;F[6]=v===sig[pt]&&lv!==v?1:0;F[7]=lv===sig[nx]?1:0;F[8]=lv===sig[pv]?1:0;F[9]=lv!==v&&(v===sig[nx]||v===sig[pv])?1:0;F[10]=v===sig[p]&&lv!==v?1:0;
+const x=vd[nx],y=vd[pt],z=vd[pv];F[11]=x>>lv&1;F[12]=(x>>lv&1)&(x>>ot&1);F[13]=y>>lv&1;F[14]=(y>>lv&1)&(y>>ot&1);F[15]=z>>lv&1;F[19]=lv===ot?1:0;
+F[20]=pc[lv]+cl+1>=7?1:0;if(np>13){F[21]=ps;F[22]=db}return F}
+function polS(p,h,ends,m,sig,vd,pc,np,W){fv(p,h,ends,m,sig,vd,pc,np,FB);let s=0;for(let i=0;i<24;i++)s+=FB[i]*W[i];return s}
+function choose2(p,h,ends,ms,sig,vd,pc,np,hs,W){let best=ms[0],bs=-1e9;for(const m of ms){let s=polS(p,h,ends,m,sig,vd,pc,np,W);if(m.side>=0){const e=play(ends,m.id,m.side);if(!canP(hs[(p+1)%4],e))s+=3;if(canP(hs[(p+2)%4],e))s+=.8}s-=Math.log(-Math.log(Math.random()+1e-12));if(s>bs){bs=s;best=m}}return best}
 function rollout(hs,ends,turn,sig,prm,me){let passes=0;
 while(true){const h=hs[turn],ms=moves(h,ends);if(!ms.length){if(++passes>=4)return value(hs,-1,me);turn=(turn+1)%4;continue}
 passes=0;const m=ms.length===1?ms[0]:choose(turn,h,ends,ms,sig,prm[turn],hs);ends=play(ends,m.id,m.side);h.splice(h.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];
@@ -39,12 +48,12 @@ const f=r.opts.map(o=>T[o.id][0]===T[o.id][1]);if(diff(f)){d.dO++;if(f[r.ci])d.d
 if(g.lead&&g.lead.p===0&&!g.lead.forced){d.lN++;const[a,b]=T[g.lead.id];if(Math.max(cnt(g.init[0],a),cnt(g.init[0],b))>=3)d.lH++}
 this.save()}};
 class Brain{constructor(s){this.s=s;this.reset()}
-reset(){this.void=[0,0,0,0];this.w=[0,1,2,3].map(()=>Array(7).fill(1));this.sig=[-1,-1,-1,-1]}
+reset(){this.h=[];this.void=[0,0,0,0];this.w=[0,1,2,3].map(()=>Array(7).fill(1));this.sig=[-1,-1,-1,-1]}
 human(){return this.s===2&&!G.auto}
 rel(p){return p===(this.s+2)%4&&this.human()?learner.rel():.5}
-see(p,id,side,before,after){this.sig[p]=after[side<0?0:side];if(p===this.s)return;const r=this.rel(p),[a,b]=T[id];
+see(p,id,side,before,after){this.h.push([p,id,side]);this.sig[p]=after[side<0?0:side];if(p===this.s)return;const r=this.rel(p),[a,b]=T[id];
 if(side<0){if(a===b)this.w[p][a]*=1+1.4*r;else{this.w[p][a]*=1+.6*r;this.w[p][b]*=1+.6*r}}else this.w[p][after[side]]*=1+.4*r}
-pass(p,ends){this.void[p]|=(1<<ends[0])|(1<<ends[1])}
+pass(p,ends){this.h.push([p,-1,0]);this.void[p]|=(1<<ends[0])|(1<<ends[1])}
 sample(g){const me=this.s,known=new Set([...g.hands[me],...g.played]),unk=[];for(let i=0;i<28;i++)if(!known.has(i))unk.push(i);
 const others=[0,1,2,3].filter(p=>p!==me),cap0=others.map(p=>g.hands[p].length);
 const ok=(p,t)=>!(this.void[p]&((1<<T[t][0])|(1<<T[t][1])));
@@ -55,6 +64,12 @@ for(const t of ord){let tot=0;const ws=others.map((p,i)=>{const v=cap[i]>0&&ok(p
 if(!tot){fail=true;break}let x=Math.random()*tot,i=0;while(x>ws[i]){x-=ws[i];i++}res[others[i]].push(t);cap[i]--}
 if(!fail)return res}
 const res=[[],[],[],[]];let k=0;others.forEach((p,i)=>{for(let c=0;c<cap0[i];c++)res[p].push(unk[k++])});return res}
+style(){const W=[POL,POL,POL,POL];if(this.human()){const w=W[0]=POL.slice(),a=learner.sup()-.5;w[0]+=learner.aggr()-.5;w[1]+=1.5*(learner.dbl()-.5);w[5]+=1.5*a;w[6]-=1.5*a;w[9]+=1.5*(learner.kill()-.5)}return W}
+trust(p){return p===0&&!G.auto?.45:p%2===1&&(G.practiceLevel!=null?G.practiceLevel:LEVEL)===0?.1:.8}
+deals(g,N,W){const me=this.s,ev=[],own=[[],[],[],[]],sig=[-1,-1,-1,-1],vd=[0,0,0,0],pc=[0,0,0,0,0,0,0];let ends=null,np=0;
+this.h.forEach(([p,id,side],i)=>{if(id<0){vd[p]|=1<<ends[0]|1<<ends[1];return}if(p!==me&&!(np===0&&id===27&&g.handNo===1))ev.push({p,id,side,ends,sig:sig.slice(),vd:vd.slice(),pc:pc.slice(),np,k:own[p].length});own[p].push(id);ends=play(ends,id,side);sig[p]=ends[side<0?0:side];const[a,b]=T[id];pc[a]++;if(a!==b)pc[b]++;np++});
+const D=[],L=[];let mx=-1e9;for(let i=0;i<N;i++){const d=this.sample(g);let l=0;for(const e of ev){const h=d[e.p].concat(own[e.p].slice(e.k)),ms=moves(h,e.ends);if(ms.length<2)continue;let z=0,c=0;for(const m of ms){const v=Math.exp(polS(e.p,h,e.ends,m,e.sig,e.vd,e.pc,e.np,W[e.p]));z+=v;if(m.id===e.id&&m.side===e.side)c=v}l+=this.trust(e.p)*Math.log(c/z)}D.push(d);L.push(l);if(l>mx)mx=l}
+let t=0;const cum=L.map(l=>t+=Math.exp(l-mx));return{D,cum,t,vd,pc,np}}
 role(){return this.human()?learner.role():'eq'}
 prms(){const prm=[0,1,2,3].map(()=>DEF);if(this.human())prm[0]={hw:.05+learner.aggr()*.6,dw:.5+learner.dbl()*2,kp:1.2,sw:learner.sup()*2.2,kw:learner.kill()*1.6,nz:1.6};return prm}
 bonus(m,g,h){const[a,b]=T[m.id];if(m.side<0)return .8*Math.max(cnt(h,a,m.id),cnt(h,b,m.id))+(a===b?1:0);
@@ -62,15 +77,15 @@ const lv=play(g.ends,m.id,m.side)[m.side],role=this.role(),p2=(this.s+2)%4;
 if(role==='apoyo'){const w=this.w[p2],ps=this.sig[p2]>=0?this.sig[p2]:w.indexOf(Math.max(...w));return lv===ps?2.5:0}
 if(role==='mando')return .8*cnt(h,lv,m.id);return 0}
 decide(g,budget=140){const me=this.s,h=g.hands[me];let ms0=moves(h,g.ends);if(g.forced!=null)ms0=ms0.filter(m=>m.id===g.forced);this.anal=[{m:ms0[0],v:0,b:0}];this.n=0;if(ms0.length===1)return ms0[0];
-const SC=60,C=1,prm=this.prms(),root={k:new Map()},key=m=>m.id*3+m.side+1,t0=performance.now();let it=0;
-while(it<20000&&(it<80||performance.now()-t0<budget)){const d=this.sample(g);d[me]=h.slice();const hs=d.map(x=>x.slice()),sig=this.sig.slice();let ends=g.ends,turn=me,passes=0,node=root,path=[],val=null,first=true,expanded=false;
+const SC=60,C=1,W=this.style(),B=this.deals(g,POOL,W),root={k:new Map()},key=m=>m.id*3+m.side+1,t0=performance.now();let it=0;
+while(it<20000&&(it<80||performance.now()-t0<budget)){const x=Math.random()*B.t;let lo=0,hi=B.cum.length-1;while(lo<hi){const q=lo+hi>>1;if(B.cum[q]<x)lo=q+1;else hi=q}const d=B.D[lo];d[me]=h;const vd=B.vd.slice(),pc=B.pc.slice();let np=B.np;const hs=d.map(x=>x.slice()),sig=this.sig.slice();let ends=g.ends,turn=me,passes=0,node=root,path=[],val=null,first=true,expanded=false;
 while(true){const hd=hs[turn];let ms=moves(hd,ends);if(first){ms=ms.filter(m=>ms0.some(z=>z.id===m.id&&z.side===m.side));first=false}
-if(!ms.length){if(++passes>=4){val=value(hs,-1,0);break}turn=(turn+1)%4;continue}passes=0;
+if(!ms.length){vd[turn]|=1<<ends[0]|1<<ends[1];if(++passes>=4){val=value(hs,-1,0);break}turn=(turn+1)%4;continue}passes=0;
 let m;if(!expanded){const un=[];for(const x of ms){const c=node.k.get(key(x));if(c)c.a++;else un.push(x)}
-if(un.length){m=un.length===1?un[0]:choose(turn,hd,ends,un,sig,prm[turn],hs);const c={n:0,w:0,a:1,k:new Map(),t:turn%2};node.k.set(key(m),c);node=c;path.push(c);expanded=true}
+if(un.length){m=un.length===1?un[0]:choose2(turn,hd,ends,un,sig,vd,pc,np,hs,W[turn]);const c={n:0,w:0,a:1,k:new Map(),t:turn%2};node.k.set(key(m),c);node=c;path.push(c);expanded=true}
 else{let bs=-1e9;const ln=Math.log;for(const x of ms){const c=node.k.get(key(x)),s=c.w/c.n+C*Math.sqrt(ln(c.a)/c.n);if(s>bs){bs=s;m=x}}node=node.k.get(key(m));path.push(node)}}
-else m=ms.length===1?ms[0]:choose(turn,hd,ends,ms,sig,prm[turn],hs);
-ends=play(ends,m.id,m.side);hd.splice(hd.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];if(!hd.length){val=value(hs,turn,0);break}turn=(turn+1)%4}
+else m=ms.length===1?ms[0]:choose2(turn,hd,ends,ms,sig,vd,pc,np,hs,W[turn]);
+{const[a,b]=T[m.id];pc[a]++;if(a!==b)pc[b]++;np++}ends=play(ends,m.id,m.side);hd.splice(hd.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];if(!hd.length){val=value(hs,turn,0);break}turn=(turn+1)%4}
 for(const c of path){c.n++;c.w+=(c.t===0?val:-val)/SC}it++}
 this.n=it;const sgn=1;this.anal=ms0.map(m=>{const c=root.k.get(key(m));return{m,v:c&&c.n?c.w/c.n*SC:-99,b:this.bonus(m,g,h),vis:c?c.n:0}});
 const mx=Math.max(...this.anal.map(x=>x.vis));this.anal.sort((x,y)=>((y.vis>=mx*.25)-(x.vis>=mx*.25))||(y.v+y.b-x.v-x.b));return this.anal[0].m}
@@ -177,7 +192,7 @@ const bars=[['Agresividad (suelta gordas)',learner.aggr(),d.hO],['Apoyo a su par
 const tags=[];if(n<3)tags.push('Aún te está conociendo');else{const a=learner.aggr(),s=learner.sup(),k=learner.kill(),r=learner.rel();
 if(d.hO>=4)tags.push(a>.6?'Agresivo':a<.4?'Conservador':'Equilibrado con las gordas');if(d.sO>=3)tags.push(s>.58?'Colaborador':s<.42?'Va a lo suyo':'Apoyo variable');if(d.kO>=3&&k>.6)tags.push('Defensivo');if(d.lN>=2)tags.push(r>.6?'Señaliza con la salida':r<.4?'Salida poco fiable':'Salida ambigua')}
 $('prof').innerHTML=bars.map(([t,v,o])=>`<div class="bar"><div><span>${t}</span><span>${o<1?'—':pc(v)+'%'}</span></div><i><u style="width:${o<1?0:pc(v)}%"></u></i></div>`).join('')+`<div class="tags">${tags.map(t=>`<span>${t}</span>`).join('')}</div><p style="margin-top:8px;opacity:.7;font-size:12px">Basado en ${n} manos observadas.</p>`;
-const role=learner.role();$('role').innerHTML=G.auto?'Modo espectador: no aprende mientras la IA juega por ti.':role==='mando'?'<b>Juego de mando.</b> Como tú sueles mantener sus números, él lleva la iniciativa con su palo fuerte.':role==='apoyo'?'<b>Juego de apoyo.</b> Como tú vas a lo tuyo, él refuerza tus números y defiende.':'<b>Juego equilibrado.</b> Lee tu salida y tus pases, y ajusta según vaya conociéndote.';
+const role=learner.role();$('role').innerHTML=G.auto?'Modo espectador: no aprende mientras la IA juega por ti.':role==='mando'?'<b>Juego de mando.</b> Como tú sueles mantener sus números, él lleva la iniciativa con su palo fuerte.':role==='apoyo'?'<b>Juego de apoyo.</b> Como tú vas a lo tuyo, él refuerza tus números y defiende.':'<b>Juego equilibrado.</b> Lee tu salida y tus pases, y ajusta según vaya conociéndote.';if(!G.auto)$('role').innerHTML+=`<br><b>Cómo jugar con él:</b> ${role==='mando'?'repite el número que deja abierto y no se lo tapes.':role==='apoyo'?'deja abierto el número del que más llevas, para que sepa cuál apoyar.':'respeta el número que deja abierto y cambia aquel al que pasa.'}`;
 const st=stats();$('stats').textContent=`Partidas: ${st.w} ganadas · ${st.l} perdidas`}
 function stats(add){let s;try{s=JSON.parse(localStorage.getItem('domino.stats.v1'))}catch(e){}s=s||{w:0,l:0};if(add){s[add]++;localStorage.setItem('domino.stats.v1',JSON.stringify(s))}return s}
 const MAX={dom:'Siempre que puedas dominar, domina.',lead:'«Sal por tu fuerza»: la salida es el primer mensaje a tu compañero.',hang:'«Al que pasa, ahórcalo»: si un rival ya pasó a un número, vuelve a ponérselo.',cover:'«Mata el palo del contrario»: tapa el número que el rival quiere jugar.',support:'«Al compañero no se le mata su palo»: respeta y repite su número.',dbl:'«Doble que no sale, doble que se ahorca»: suelta los dobles pronto.',keep:'«No te quedes sin salidas»: procura tener siempre ficha para los dos extremos.',heavy:'«Si el rival va corto, suelta las gordas»: si cierra la mano, cuentan en tu contra.',control:'«Quien cuenta, gana»: lleva la cuenta de las 7 fichas de cada número.',tranque:'Cierra el juego solo si crees que tu pareja suma menos puntos.'};
@@ -186,7 +201,7 @@ f.lv=before?after[m.side]:null;f.cntLv=before?cnt(rest,f.lv):0;f.suit=a===b?a:cn
 f.nextPlay=rest.filter(x=>has(x,after[0])||has(x,after[1])).length;
 const v=br.void;f.hang=!!((v[nx]>>after[0]&1)&&(v[nx]>>after[1]&1));f.pVoid=!!(before&&(v[pt]>>f.lv&1));
 const ps=g.sig[pt],os=[g.sig[nx],g.sig[pv]].filter(o=>o>=0);f.ps=ps;
-f.support=!!(before&&ps>=0&&after.includes(ps));f.kill=!!(before&&ps>=0&&before.includes(ps)&&!after.includes(ps));
+f.support=!!(before&&ps>=0&&after.includes(ps)&&!(v[pt]>>ps&1));f.kill=!!(before&&ps>=0&&before.includes(ps)&&!after.includes(ps));
 f.cover=!!(before&&os.some(o=>before.includes(o)&&!after.includes(o)));f.open=!!(before&&os.some(o=>!before.includes(o)&&after.includes(o)));
 if(before){let out=0;for(let i=0;i<28;i++)if(has(i,f.lv)&&i!==m.id&&!g.played.includes(i)&&!rest.includes(i))out++;f.control=out===0&&f.cntLv>0}
 f.tranque=after[0]===after[1]&&T.every((t,i)=>!has(i,after[0])||i===m.id||g.played.includes(i));
@@ -210,18 +225,44 @@ return r}
 const mName=(m,before)=>`${T[m.id][0]}|${T[m.id][1]}`+(m.side<0||!before?' de salida':` sobre el ${before[m.side]}`);
 const li=r=>`<li class="${r.s>0?'pos':r.s<0?'neg':''}">${r.t}</li>`;
 function coach(t,html){$('ct').innerHTML=t;$('cb').innerHTML=html;$('coach').classList.remove('hidden');resize()}
+const tN=id=>T[id].join('|'),ySi=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y el '+a[a.length-1];
+const fN=n=>n===1?'1 ficha':n+' fichas';
+function mateSays(id,side,before,mine,his,forced){if(id<0){const e=[...new Set(before)];return`Acaba de pasar: no tiene ${e.length>1?`ni el ${e[0]} ni el ${e[1]}`:`el ${e[0]}`}. Si puedes, cambia ${e.length>1?'esos números':'ese número'} para que vuelva a jugar.`}
+if(side<0)return forced?'Salió con el 6|6 por obligación: todavía no te dice nada de su mano.':`Salió con el ${tN(id)}: es lo primero que te propone jugar. Mira si llevas fichas para seguirle.`;
+const after=play(before,id,side),lv=after[side],v=before[side],j=`Jugó el ${tN(id)}`;
+if(mine>=0&&lv===mine&&v!==lv)return`${j} y dejó abierto el ${lv}, tu número: te está ayudando a seguir.`;
+if(mine>=0&&v===mine&&!after.includes(mine))return`${j} y tapó el ${mine}, tu número. No suele ser un error: o no tenía otra ficha, o ahora le conviene más el ${lv}.`;
+if(lv===v&&lv!==his)return`Soltó el doble ${lv}, que es difícil de colocar. El ${lv} sigue abierto.`;
+if(lv===his)return`${j} y vuelve a dejar el ${lv}: insiste, es el número que quiere jugar.`;
+return`${j} y dejó abierto el ${lv}: es su mensaje, le interesa que siga en la mesa.`}
+function mateLast(){let ends=null,sig=[-1,-1,-1,-1],o=null;brains[0].h.forEach(([p,id,side],i)=>{if(p===2)o=mateSays(id,side,ends,sig[0],sig[2],i===0&&id===27&&G.handNo===1);if(id>=0){ends=play(ends,id,side);sig[p]=ends[side<0?0:side]}});return o}
+function mateBox(m){const br=brains[0],B=br.deals(G,300,br.style()),w=B.cum.map((c,i)=>(c-(i?B.cum[i-1]:0))/B.t),pr=f=>B.D.reduce((s,d,i)=>s+(f(d)?w[i]:0),0),L=[],say=mateLast(),pas=[],lik=[];
+for(let n=0;n<7;n++)if(br.void[2]>>n&1)pas.push(n);else{const q=pr(d=>d[2].some(x=>has(x,n)));if(q>=.6)lik.push([n,q])}
+lik.sort((a,b)=>b[1]-a[1]);L.push(`<b>Qué te dice:</b> ${say||'Aún no ha jugado. Tu ficha será el primer mensaje que reciba.'}`);
+const know=[];if(say&&lik.length)know.push('probablemente lleva el '+ySi(lik.slice(0,2).map(([n,q])=>`${n} (${Math.min(99,Math.round(q*100))} %)`)));if(pas.length)know.push(`no tiene fichas con ${pas.length>1?'los números '+ySi(pas).replace(/el /g,''):'el '+pas[0]}, porque pasó`);
+if(know.length)L.push(`<b>Qué puedes deducir:</b> ${know.join('; ')}.`);
+const a=G.hands[2].length,b=G.hands[0].length;L.push(`<b>Tu papel ahora:</b> ${a<b?`ayudarle. Tiene ${fN(a)} y tú ${b}, así que él puede terminar antes: deja abiertos sus números.`:`llevar tú la mano. Tienes ${fN(b)} y él ${a}: juega el número que más tengas y él intentará respetártelo.`}`);
+if(G.ends){const f=feats(0,G,m,br),c=p=>Math.round(pr(d=>canP(d[p],f.after))*100);if(!f.dom){let t='';if(f.support)t=`dejas abierto el ${f.ps}, su último número. `;else if(f.kill){const q=reasons(f,true,0).find(x=>x.s>0);t=`tapas el ${f.ps}, su último número. Lo normal es respetarlo, pero ${q?'aquí hay una razón de más peso, la que ves arriba con ✔':'aquí las demás opciones salen peor en las simulaciones'}. `}
+L.push(`<b>Con el ${tN(m.id)}:</b> ${t}Tu compañero podrá jugar en el ${c(2)} % de los repartos posibles, y ${NAMES[1]}, que va después de ti, en el ${c(1)} %.`)}}
+return`<h4>🤝 Tu compañero y tú</h4><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul>`}
+function mateHears(m){const f=feats(0,G,m,brains[0]);if(f.dom)return'';let t;if(f.lead)t=`que quieres jugar el ${f.suit}. Intentará dejártelo abierto.`;
+else if(f.support&&f.lv===f.ps)t=`que has visto su ${f.ps} y le ayudas con él.`;else if(f.kill)t=`que no podías o no te convenía seguir con el ${f.ps}, y que ahora propones el ${f.lv}.`;
+else if(f.cntLv)t=`que el ${f.lv} es tu número. Intentará no taparlo.`;else t=`que llevas más fichas del ${f.lv}, pero no te queda ninguna. Tenlo en cuenta: puede intentar ayudarte con un número que ya no tienes.`;
+return`<h4>🤝 Lo que entiende tu compañero</h4><p>Con esta ficha cree ${t}</p>`}
+function mateReply(m){const h=G.hands[0],s=mateSays(m.id,m.side,G.ends,G.sig[0],G.sig[2],G.forced!=null),af=play(G.ends,m.id,m.side),lv=af[m.side<0?0:m.side],n=cnt(h,lv);
+return`<h4>🤝 Qué significa para ti</h4><p>${s}</p><p><b>Cómo responderle:</b> ${n>=2?`llevas ${n} fichas con el ${lv}: síguele ese número y procura que quede abierto.`:n===1?`solo llevas una ficha con el ${lv}: guárdala mientras puedas jugar por el otro extremo.`:`no llevas ninguna ficha con el ${lv}: no se lo puedes tapar, así que juega tranquilo por el otro extremo.`}</p>`}
 function tutorAdvise(){const br=brains[0],best=br.decide(G,TUTB),an=br.anal,ms=G.humanMoves;G.hint=best.id;layoutHands();G.tut=an;
-if(an.length===1){coach('🎓 Tutor',`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><p>${G.ends?'Es tu única ficha posible.':'En la primera mano es obligatorio salir con el 6|6.'}</p>`);return}
+if(an.length===1){coach('🎓 Tutor',`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><p>${G.ends?'Es tu única ficha posible.':'En la primera mano es obligatorio salir con el 6|6.'}</p>${mateBox(best)}`);return}
 const fb=feats(0,G,best,br),rb=reasons(fb,true,0),k=rb.find(r=>r.s>0);
 let h=`<p class="rec">Juega <b>${mName(best,G.ends)}</b>.</p><ul>${rb.map(li).join('')||'<li>Es la que mejor resultado da en las simulaciones.</li>'}</ul>`;
 const seen=new Set([best.id+'/'+best.side]),alts=an.filter(x=>!seen.has(x.m.id+'/'+x.m.side)).slice(0,2);
 if(alts.length)h+=`<h4>¿Por qué no otra?</h4><ul>${alts.map(x=>{const fa=feats(0,G,x.m,br),ra=reasons(fa,true,0),d=Math.max(0,(an[0].v+an[0].b)-(x.v+x.b));const lacks=rb.filter(r=>r.s>0&&!ra.some(q=>q.t===r.t))[0],worse=ra.filter(r=>r.s<0&&!rb.some(q=>q.t===r.t))[0];
 return`<li><b>${mName(x.m,G.ends)}</b>: ${d<1?'casi igual de buena.':`de media ≈${d.toFixed(1)} puntos peor.`}${worse?' '+worse.t:lacks?' No consigue esto: '+lacks.t.charAt(0).toLowerCase()+lacks.t.slice(1):(compareR(fb,fa)[0]?' La recomendada es mejor porque: '+compareR(fb,fa)[0].charAt(0).toLowerCase()+compareR(fb,fa)[0].slice(1):'')}</li>`}).join('')}</ul>`;
-if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`;h+=`<p class="small">Basado en ${br.n} simulaciones de cómo pueden estar repartidas las fichas que no ves.</p>`;coach('🎓 Tutor',h)}
+h+=mateBox(best);if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`;h+=`<p class="small">Basado en ${br.n} simulaciones de cómo pueden estar repartidas las fichas que no ves.</p>`;coach('🎓 Tutor',h)}
 function tutorJudge(m){const an=G.tut;G.tut=null;if(!an||an.length<2)return;const best=an[0],ch=an.find(x=>x.m.id===m.id&&x.m.side===m.side),d=(best.v+best.b)-(ch.v+ch.b);
 let h;if(ch===best)h='<p class="rec">✅ ¡Bien jugado! Era la mejor opción.</p>';else if(d<2)h=`<p class="rec">👍 Buena jugada: casi equivalente a ${mName(best.m,G.ends)}.</p>`;
 else{const rb=reasons(feats(0,G,best.m,brains[0]),true,0),rc=reasons(feats(0,G,m,brains[0]),true,0),why=rc.find(r=>r.s<0)||rb.find(r=>r.s>0&&!rc.some(q=>q.t===r.t));h=`<p class="rec">⚠️ El tutor prefería <b>${mName(best.m,G.ends)}</b> (≈${d.toFixed(1)} puntos mejor de media).</p>${why?`<ul>${li(why)}</ul>`:''}`}
-coach('🎓 Tu jugada',h)}
+coach('🎓 Tu jugada',h+mateHears(m))}
 function explainAI(p,m){const br=brains[p],an=br.anal||[],priv=p===0,f=feats(p,G,m,br),r=reasons(f,priv,p).filter(x=>priv||x.k!=='keep');
 let h=`<p class="rec"><b>${NAMES[p]}</b> juega <b>${mName(m,G.ends)}</b>.</p>`;
 if(an.length<=1)h+=`<p>${G.ends?'Era su única ficha posible.':'Primera mano: salida obligatoria con el 6|6.'}</p>`;
@@ -229,7 +270,7 @@ else{h+=`<ul>${r.map(li).join('')||`<li>Deja el ${f.lv??f.suit} abierto: suele i
 if(priv){const top=an.slice(0,4);h+=`<h4>Valoración de las opciones</h4><ul>${top.map(x=>`<li>${mName(x.m,G.ends)}: ${(x.v+x.b)>=0?'+':''}${(x.v+x.b).toFixed(1)}</li>`).join('')}</ul>`}
 else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se deduce de la mesa.</p>`;
 const k=r.find(x=>x.s>0);if(k)h+=`<p class="max">📜 ${MAX[k.k]}</p>`}
-return h}
+if(p===2&&!G.auto)h+=mateReply(m);return h}
 async function waitPause(gen){if(!G.paused&&!G.menu)return;if(G.paused)if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while((G.paused||G.menu)&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
 function setPause(v){G.paused=v;$('pause').innerHTML=v?'▶<span class="tx"> Reanudar</span>':'⏸<span class="tx"> Pausa</span>';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
 
@@ -248,9 +289,9 @@ function updCounter(){const el=$('counter');if(!el)return;let h='';for(let n=0;n
 h+=`<div class="crow"><b>${n}</b><span>${'<i class="cp"></i>'.repeat(pl)}${'<i class="cm"></i>'.repeat(mine)}${'<i></i>'.repeat(7-pl-mine)}</span><small>${7-pl-mine} fuera</small></div>`}
 el.innerHTML=h+'<p class="small"><i class="cp"></i> jugadas · <i class="cm"></i> en tu mano · <i></i> en manos ajenas</p>'}
 const SK=['hands','init','ends','played','passes','sig','log','lead','arms','turn','forced','starter','scores','handNo','lastWinner','place'];
-function snap(){const g={};for(const k of SK)g[k]=G[k];const cr=curRec();g.rhLen=cr?cr.moves.length:0;return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig}))})}
+function snap(){const g={};for(const k of SK)g[k]=G[k];const cr=curRec();g.rhLen=cr?cr.moves.length:0;return JSON.stringify({g,b:brains.map(b=>({void:b.void,w:b.w,sig:b.sig,h:b.h}))})}
 function saveGame(){try{localStorage.setItem('domino.save',JSON.stringify({phase:G.phase,s:snap(),at:Date.now(),hist:G.hist||[],rec:G.rec||[],endArgs:G.endArgs}))}catch(e){log('error','No se pudo guardar: '+e.message)}}
-function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);{const cr=curRec();if(cr&&s.g.rhLen!=null&&s.g.rhLen<=cr.moves.length&&!(G.reviewing)){cr.moves.length=s.g.rhLen;cr.result=null}}s.b.forEach((x,i)=>Object.assign(brains[i],x));
+function restore(str){const s=JSON.parse(str),gen=++G.gen;Object.assign(G,{resolve:null,playable:null,hint:null,tut:null,reveal:false,menu:false});hideGhosts();$('modal').classList.add('hidden');Object.assign(G,s.g);{const cr=curRec();if(cr&&s.g.rhLen!=null&&s.g.rhLen<=cr.moves.length&&!(G.reviewing)){cr.moves.length=s.g.rhLen;cr.result=null}}s.b.forEach((x,i)=>Object.assign(brains[i],{h:[]},x));
 R.meshes.forEach(m=>{m.userData.body.material.emissive.setHex(0);m.userData.face.material.color.setHex(0xffffff)});
 for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),350,0)}
 layoutHands();updScore();updLabels();updCounter();runLoop(gen)}
