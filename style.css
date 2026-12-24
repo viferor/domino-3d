@@ -115,3 +115,12 @@ button.ghost{background:transparent;font-size:12px;padding:6px 10px}
 .card .ge p{margin:4px 0}
 .card .ge .eg{padding-left:10px;border-left:3px solid #7bd88f;opacity:.9}
 .gl{margin-top:8px;font-style:normal;min-height:40px}
+#chbtn{font-size:13px;padding:6px 10px;min-height:36px;margin-left:6px}
+#chf{display:flex;gap:6px;margin-top:18px}
+#chf input,#k_in{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #f6c45380;background:#fff;color:#1c130d;font-size:16px}
+#chf button{min-width:48px;min-height:44px}
+.chips{display:flex;gap:6px;margin:8px 0;padding-bottom:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.chip{flex:0 0 auto;white-space:nowrap;font-size:12px;padding:6px 10px;min-height:36px;background:#ffffff1f;color:#fff;box-shadow:none}
+.cq{margin:10px 0 4px auto;max-width:90%;width:fit-content;padding:8px 10px;border-radius:12px 12px 2px 12px;background:#2e6fc4}
+.ca{padding:8px 10px;border-radius:12px 12px 12px 2px;background:#ffffff14;overflow-wrap:anywhere}
+.stp{margin:0 0 10px 20px;line-height:1.5}
