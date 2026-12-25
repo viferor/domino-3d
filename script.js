@@ -12,6 +12,7 @@ const pipsOf=h=>{let s=0;for(const x of h)s+=PIPS[x];return s};
 function moves(hand,ends){const r=[];if(!ends){for(const id of hand)r.push({id,side:-1});return r}
 const[l,rr]=ends;for(const id of hand){const ml=has(id,l),mr=has(id,rr);if(ml)r.push({id,side:0});if(mr&&!(ml&&l===rr))r.push({id,side:1})}return r}
 function play(ends,id,side){const[a,b]=T[id];if(side<0)return[a,b];const e=ends.slice(),v=e[side];e[side]=a===v?b:a;return e}
+function hangs(h,m,ends,played){if(!ends||m.side<0)return -1;const v=ends[m.side],D=T.findIndex(t=>t[0]===v&&t[1]===v);return m.id===D||!h.includes(D)||play(ends,m.id,m.side).includes(v)||T.some((t,i)=>i!==D&&i!==m.id&&has(i,v)&&!played.includes(i))?-1:D}
 function result(hs,dom){if(dom>=0)return{win:dom%2,pts:pipsOf(hs[(dom+1)%4])+pipsOf(hs[(dom+3)%4])};const t=[pipsOf(hs[0])+pipsOf(hs[2]),pipsOf(hs[1])+pipsOf(hs[3])];if(t[0]===t[1])return{win:-1,pts:0};const w=t[0]<t[1]?0:1;return{win:w,pts:t[1-w]}}
 function value(hs,dom,me){const r=result(hs,dom);return r.win<0?0:(r.win===me%2?1:-1)*(r.pts+BONUS)}
 const DEF={hw:.25,dw:1.5,kp:1.2,sw:1,kw:.8,nz:1.2};
@@ -82,13 +83,13 @@ while(it<20000&&(it<80||performance.now()-t0<budget)){const x=Math.random()*B.t;
 while(true){const hd=hs[turn];let ms=moves(hd,ends);if(first){ms=ms.filter(m=>ms0.some(z=>z.id===m.id&&z.side===m.side));first=false}
 if(!ms.length){vd[turn]|=1<<ends[0]|1<<ends[1];if(++passes>=4){val=value(hs,-1,0);break}turn=(turn+1)%4;continue}passes=0;
 let m;if(!expanded){const un=[];for(const x of ms){const c=node.k.get(key(x));if(c)c.a++;else un.push(x)}
-if(un.length){m=un.length===1?un[0]:choose2(turn,hd,ends,un,sig,vd,pc,np,hs,W[turn]);const c={n:0,w:0,a:1,k:new Map(),t:turn%2};node.k.set(key(m),c);node=c;path.push(c);expanded=true}
+if(un.length){m=un.length===1?un[0]:choose2(turn,hd,ends,un,sig,vd,pc,np,hs,W[turn]);const c={n:0,w:0,g:0,a:1,k:new Map(),t:turn%2};node.k.set(key(m),c);node=c;path.push(c);expanded=true}
 else{let bs=-1e9;const ln=Math.log;for(const x of ms){const c=node.k.get(key(x)),s=c.w/c.n+C*Math.sqrt(ln(c.a)/c.n);if(s>bs){bs=s;m=x}}node=node.k.get(key(m));path.push(node)}}
 else m=ms.length===1?ms[0]:choose2(turn,hd,ends,ms,sig,vd,pc,np,hs,W[turn]);
 {const[a,b]=T[m.id];pc[a]++;if(a!==b)pc[b]++;np++}ends=play(ends,m.id,m.side);hd.splice(hd.indexOf(m.id),1);sig[turn]=ends[m.side<0?0:m.side];if(!hd.length){val=value(hs,turn,0);break}turn=(turn+1)%4}
-for(const c of path){c.n++;c.w+=(c.t===0?val:-val)/SC}it++}
-this.n=it;const sgn=1;this.anal=ms0.map(m=>{const c=root.k.get(key(m));return{m,v:c&&c.n?c.w/c.n*SC:-99,b:this.bonus(m,g,h),vis:c?c.n:0}});
-const mx=Math.max(...this.anal.map(x=>x.vis));this.anal.sort((x,y)=>((y.vis>=mx*.25)-(x.vis>=mx*.25))||(y.v+y.b-x.v-x.b));return this.anal[0].m}
+for(const c of path){c.n++;c.w+=(c.t===0?val:-val)/SC;if(c.t===0?val>0:val<0)c.g++}it++}
+this.n=it;const sgn=1;this.anal=ms0.map(m=>{const c=root.k.get(key(m));return{m,v:c&&c.n?c.w/c.n*SC:-99,b:this.bonus(m,g,h),vis:c?c.n:0,win:c&&c.n?c.g/c.n:0}});
+const mx=Math.max(...this.anal.map(x=>x.vis));this.anal.sort((x,y)=>((y.vis>=mx*.25)-(x.vis>=mx*.25))||(y.v+y.b-x.v-x.b));const A=this.anal,D=hangs(h,A[0].m,g.ends,g.played),q=D<0?-1:A.findIndex(x=>x.m.id===D);if(q>0&&A[0].v+A[0].b-A[q].v-A[q].b<1)A.unshift(A.splice(q,1)[0]);return A[0].m}
 
 decidePIMC(g,budget=140){const me=this.s,h=g.hands[me];let ms=moves(h,g.ends);if(g.forced!=null)ms=ms.filter(m=>m.id===g.forced);this.anal=[{m:ms[0],v:0,b:0}];this.n=0;if(ms.length===1)return ms[0];
 const tot=new Float64Array(ms.length),prm=this.prms(),t0=performance.now();let n=0;
@@ -205,17 +206,18 @@ f.support=!!(before&&ps>=0&&after.includes(ps)&&!(v[pt]>>ps&1));f.kill=!!(before
 f.cover=!!(before&&os.some(o=>before.includes(o)&&!after.includes(o)));f.open=!!(before&&os.some(o=>!before.includes(o)&&after.includes(o)));
 if(before){let out=0;for(let i=0;i<28;i++)if(has(i,f.lv)&&i!==m.id&&!g.played.includes(i)&&!rest.includes(i))out++;f.control=out===0&&f.cntLv>0}
 f.tranque=after[0]===after[1]&&T.every((t,i)=>!has(i,after[0])||i===m.id||g.played.includes(i));
-f.rest=rest.length;f.variety=new Set(rest.flatMap(x=>T[x])).size;f.oppLow=Math.min(g.hands[nx].length,g.hands[pv].length)<=2;return f}
+f.hung=hangs(h,m,before,g.played);f.mine=ps>=0?cnt(g.hands[pt],ps):0;f.rest=rest.length;f.variety=new Set(rest.flatMap(x=>T[x])).size;f.oppLow=Math.min(g.hands[nx].length,g.hands[pv].length)<=2;return f}
 function reasons(f,priv,p){const r=[],add=(k,s,t)=>r.push({k,s,t}),nx=(p+1)%4===0?'Tú':NAMES[(p+1)%4],riv=p%2===1,suyo=p===0?'el número del compañero':p===2?'tu número':'el número de su compañero';
 if(f.dom)add('dom',1,priv?'Es tu última ficha: haces dominó y tu pareja suma los puntos de los rivales.':'Es su última ficha: hace dominó y gana la mano.');
 if(f.lead){if(priv)add('lead',1,`Sales por tu palo fuerte, el ${f.suit} (llevas ${f.suitCnt} fichas de ese número): así le dices a tu compañero qué número llevas${f.dbl?', y con el doble no dejas que el rival cambie de número':''}.`);else add('lead',1,`La salida suele indicar el palo fuerte: probablemente lleva varias fichas del ${f.suit}.`)}
 if(f.hang)add('hang',1,p===3?'Tú ya pasaste con estos números: con esta jugada busca que pases otra vez.':`${nx} ya pasó con estos números: con esta jugada tendrá que pasar otra vez. Cada pase suyo es un turno que gana ${riv?'la pareja rival':'tu pareja'}.`);
 if(f.cover)add('cover',1,riv?'Tapa un número que venía jugando tu pareja, para quitaros la próxima jugada.':'Tapa el número que venía jugando el rival. Quien deja un número suele llevar más, así que le quita su próxima jugada.');
 if(f.support)add('support',1,`Mantiene abierto el ${f.ps}, ${suyo}: así ${p===2?'es más fácil que puedas jugar en tu turno':'es más fácil que pueda jugar en su turno'}.`);
-if(f.kill)add('support',-1,`Tapa el ${f.ps}, ${suyo}: puede ${p===2?'dejarte':'dejarle'} sin jugada.`);
+if(f.kill&&p===2&&!f.mine)add('support',0,`Tapa el ${f.ps}, el último número que dejaste abierto, pero ya no te queda ninguno: no te quita ninguna jugada.`);else if(f.kill)add('support',-1,`Tapa el ${f.ps}, ${suyo}: puede ${p===2?'dejarte':'dejarle'} sin jugada.`);
 if(f.pVoid)add('support',-1,p===2?`Tú ya pasaste al ${f.lv}: dejarlo abierto no te ayuda.`:`${riv?'Su':'El'} compañero ya pasó al ${f.lv}: dejarlo abierto no le ayuda.`);
 if(f.open)add('cover',-1,riv?'Deja abierto un número de tu pareja: podéis aprovecharlo.':'Deja abierto un número que el rival ha mostrado: seguramente tenga con qué jugarlo.');
 if(f.dbl&&!f.lead)add('dbl',1,'Se quita un doble: los dobles solo casan con un número y es fácil quedarse atrapado con ellos.');
+if(priv&&f.hung>=0)add('dbl',-1,`Deja ahorcado tu ${tN(f.hung)}: ya han salido los demás ${T[f.hung][0]} y no podrás colocarlo nunca.`);
 if(priv&&f.cntLv>=2)add('keep',1,`Deja el ${f.lv} abierto y aún te quedan ${f.cntLv} fichas de ese número: te aseguras poder jugar${f.rest>=4?' y le indicas a tu compañero que ese es tu número':''}.`);
 if(priv&&!f.dom&&f.nextPlay===0)add('keep',-1,'Después no te quedaría ninguna ficha que case con los extremos: riesgo de pasar.');
 if(f.pips>=9&&f.oppLow)add('heavy',1,`${riv?'Tu pareja va corta':'Los rivales van cortos'} de fichas: suelta una gorda (${f.pips} puntos) por si cierran la mano.`);else if(f.pips>=10&&(f.rest<=4||!priv))add('heavy',1,`Se quita una ficha gorda (${f.pips} puntos) que contaría en contra.`);
@@ -309,7 +311,7 @@ $('k_save').onclick=async()=>{const k=$('k_in').value.trim()||KEY.get();if(!k)re
 if(has_)$('k_del').onclick=()=>{KEY.set('');aiScreen(back)};$('k_back').onclick=back}
 function coach(t,html){if(CHAT.open){CHAT.saved=[t,html];return}$('ct').dataset.t=t;$('ct').innerHTML=t+(G.tutor&&!G.exMode&&!G.reviewing?' <button id="chbtn">💬 Preguntar</button>':'');if($('chbtn'))$('chbtn').onclick=chatOpen;$('cb').innerHTML=html;$('coach').scrollTop=0;$('coach').classList.remove('hidden');resize()}
 const tN=id=>T[id].join('|'),ySi=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y el '+a[a.length-1];
-function odds(){const br=brains[0],B=br.deals(G,300,br.style()),w=B.cum.map((c,i)=>(c-(i?B.cum[i-1]:0))/B.t);return f=>B.D.reduce((s,d,i)=>s+(f(d)?w[i]:0),0)}
+function odds(p=0){const br=brains[p],B=br.deals(G,300,br.style()),w=B.cum.map((c,i)=>(c-(i?B.cum[i-1]:0))/B.t);return f=>B.D.reduce((s,d,i)=>s+(f(d)?w[i]:0),0)}
 function facts(m,pr){const f=feats(0,G,m,brains[0]);return{f,riv:Math.round(pr(d=>!canP(d[1],f.after))*100),mate:Math.round(pr(d=>canP(d[2],f.after))*100)}}
 function diffs(a,b){const o=[];if(a.f.dom)return['gana la mano ahora mismo'];if(a.riv>=b.riv+8)o.push(`hace pasar más veces a ${NAMES[1]}, que juega después de ti (${a.riv} % frente a ${b.riv} %)`);if(a.mate>=b.mate+8)o.push(`permite jugar a tu compañero más veces (${a.mate} % frente a ${b.mate} %)`);
 if(a.f.nextPlay>b.f.nextPlay)o.push(`te deja más fichas para el próximo turno (${a.f.nextPlay} frente a ${b.f.nextPlay})`);if(a.f.pips>=b.f.pips+3)o.push(`te quita más puntos de encima (${a.f.pips} frente a ${b.f.pips})`);if(a.f.dbl&&!b.f.dbl)o.push('te quita un doble, que es más difícil de colocar');if(!a.f.lead&&a.f.cntLv>b.f.cntLv)o.push(`deja abierto un número del que llevas más fichas (el ${a.f.lv})`);if(a.f.cover&&!b.f.cover)o.push('tapa el número del rival');if(a.f.support&&!b.f.support)o.push(`respeta el ${a.f.ps} de tu compañero`);return o}
@@ -327,6 +329,7 @@ function mateSays(id,side,before,mine,his,forced){if(id<0){const e=[...new Set(b
 if(side<0)return forced?'Salió con el 6|6 por obligación: todavía no te dice nada de su mano.':`Salió con el ${tN(id)}: es lo primero que te propone jugar. Mira si llevas fichas para seguirle.`;
 const after=play(before,id,side),lv=after[side],v=before[side],j=`Jugó el ${tN(id)}`;
 if(mine>=0&&lv===mine&&v!==lv)return`${j} y dejó abierto el ${lv}, tu número: te está ayudando a seguir.`;
+if(mine>=0&&v===mine&&!after.includes(mine)&&!cnt(G.hands[0],mine))return`${j} y tapó el ${mine}. No te perjudica: ya no te queda ninguno. Ahora ofrece el ${lv}.`;
 if(mine>=0&&v===mine&&!after.includes(mine))return`${j} y tapó el ${mine}, tu número. No suele ser un error: o no tenía otra ficha, o ahora le conviene más el ${lv}.`;
 if(lv===v&&lv!==his)return`Soltó el doble ${lv}, que es difícil de colocar. El ${lv} sigue abierto.`;
 if(lv===his)return`${j} y vuelve a dejar el ${lv}: insiste, es el número que quiere jugar.`;
@@ -365,8 +368,17 @@ let h=`<p class="rec"><b>${NAMES[p]}</b> juega <b>${mName(m,G.ends)}</b>.</p>`;
 if(an.length<=1)h+=`<p>${G.ends?'Era su única ficha posible.':'Primera mano: salida obligatoria con el 6|6.'}</p>`;
 else{h+=`<h4>Por qué</h4><ul>${r.map(li).join('')||`<li>Ofrece el ${f.lv??f.suit}: suele indicar que le quedan fichas de ese número.</li>`}</ul>`;
 if(priv){const top=an.slice(0,4);h+=`<h4>Valoración de las opciones</h4><ul>${top.map(x=>`<li>${mName(x.m,G.ends)}: ${(x.v+x.b)>=0?'+':''}${(x.v+x.b).toFixed(1)}</li>`).join('')}</ul>`}
-else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se deduce de la mesa.</p>`}
+else h+=`<p class="small">Sus fichas están ocultas: solo se explica lo que se deduce de la mesa. Al acabar la mano, en 🔍 Repasar con 👁 Ver todas, verás su motivo completo.</p>`}
 if(!G.auto){h+=`<ul>${[boardLine(m),countLine(m)].filter(Boolean).map(t=>`<li>${t}</li>`).join('')}</ul>`+(p===2?mateReply(m):p?rivalReply(p,m):'')}{const k=r.find(x=>x.s>0);if(k&&an.length>1)h+=more(k.k)}return h}
+function openExpl(p,m){const an=brains[p].anal||[],a=an[0],b=an.find(x=>x.m.id!==m.id);if(!p||!b||!a.vis||!b.vis)return'';const E=G.ends,rest=G.hands[p].filter(x=>x!==m.id),nx=(p+1)%4,pt=(p+2)%4,nos=p===2,L=[],w=x=>Math.round(x.win*100),d=a.v+a.b-b.v-b.b,D=hangs(G.hands[p],m,E,G.played),nA=mName(m,E),nB=mName(b.m,E),who=q=>q?NAMES[q]:'Tú';
+if(!rest.length)return'';const o=[];an.forEach(x=>{const n=mName(x.m,E);if(x.m.id!==m.id&&!o.includes(n))o.push(n)});L.push(`También podía jugar ${o.join(', ')}.`);
+L.push(Math.abs(w(a)-w(b))>=2?`Según sus cálculos, ${nos?'ganabais':'ganaban'} la mano el ${w(a)} % de las veces con ${nA} y el ${w(b)} % con ${nB}.${w(a)<w(b)?` Aun así, contando los puntos salía ${d>=1?`≈${d.toFixed(1)} mejor de media`:'casi igual'}.`:''}`:`Según sus cálculos, ${nos?'ganabais':'ganaban'} la mano casi las mismas veces (${w(a)} %) con ${nA} que con ${nB}${d>=1?`, pero en puntos salía ≈${d.toFixed(1)} mejor de media`:': daba casi igual'}.`);
+if(E){const pr=odds(p),A=play(E,m.id,m.side),B=play(E,b.m.id,b.m.side),c=(q,e)=>Math.round(pr(h=>canP(h[q],e))*100),x=c(nx,A),y=c(nx,B),u=c(pt,A),v=c(pt,B),k=e=>G.hands[p].filter(i=>i!==(e===A?m.id:b.m.id)&&(has(i,e[0])||has(i,e[1]))).length;
+if(y-x>=8)L.push(`Calculaba que ${who(nx)} podría jugar el ${x} % de las veces, frente al ${y} % con ${nB}.`);if(u-v>=8)L.push(`Calculaba que ${pt?NAMES[pt]:'tú'} ${pt?'podría':'podrías'} jugar el ${u} % de las veces, frente al ${v} % con ${nB}.`);if(k(A)>k(B))L.push(`Le deja más fichas para su próximo turno (${k(A)} frente a ${k(B)}).`)}
+if(PIPS[m.id]>=PIPS[b.m.id]+3)L.push(`Se quita más puntos de encima (${PIPS[m.id]} frente a ${PIPS[b.m.id]}).`);
+if(D>=0&&an.some(x=>x.m.id===D))L.push(`Sabía que así ahorcaba su ${tN(D)}. Lo normal es soltar antes el doble; aquí sus cálculos daban peor resultado al hacerlo.`);
+const vs=[1,2,3].map(i=>(p+i)%4).map(q=>{const n=[0,1,2,3,4,5,6].filter(n=>brains[p].void[q]>>n&1);return n.length?`${q?NAMES[q]+' no tenía':'tú no tenías'} ${n.length>1?'los números '+ySi(n).replace(/el /g,''):'el '+n[0]}`:''}).filter(Boolean);if(vs.length)L.push(`Por los pases sabía que ${vs.join('; ')}.`);
+return`<p class="rec"><b>${NAMES[p]}</b> juega <b>${nA}</b>.</p><h4>Por qué, con sus fichas a la vista</h4><ul>${L.map(t=>`<li>${t}</li>`).join('')}</ul>${w(a)<20?`<p>${nos?'Teníais':'Tenían'} la mano muy difícil: eligió lo que daba menos mal resultado.</p>`:''}<p class="small">Son estimaciones: al jugar no veía las fichas de los demás.</p>`}
 async function waitPause(gen){if(!G.paused&&!G.menu)return;if(G.paused)if(G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl);while((G.paused||G.menu)&&gen===G.gen)await new Promise(r=>setTimeout(r,150))}
 function setPause(v){G.paused=v;$('pause').innerHTML=v?'▶<span class="tx"> Reanudar</span>':'⏸<span class="tx"> Pausa</span>';if(v&&G.lastExpl)coach('⏸ Pausa: última jugada',G.lastExpl)}
 
@@ -411,13 +423,13 @@ $('o_spd').oninput=e=>spd(+e.target.value);$('o_snd').onchange=e=>{SND=e.target.
 $('o_lvl').onchange=e=>{LEVEL=+e.target.value;G.practiceLevel=null;localStorage.setItem('domino.level',LEVEL);log('sistema','Rivales: '+LVN[LEVEL])};$('o_tgt').onchange=e=>{TARGET=+e.target.value;localStorage.setItem('domino.target',TARGET);updScore()};
 $('o_forget').onclick=()=>{learner.reset();updPanel();$('o_forget').textContent='Perfil borrado'}}
 
-function pushHist(d,e,nt){if(!G.hist)G.hist=[];const t=G.turn;G.turn=nt;const s=snap();G.turn=t;G.hist.push({s,d,e})}
+function pushHist(d,e,nt){if(!G.hist)G.hist=[];const t=G.turn;G.turn=nt;const s=snap();G.turn=t;G.hist.push({s,d,e,x:G.histX||''});G.histX=''}
 function humanExpl(m){const r=reasons(feats(0,G,m,brains[0]),true,0);let h=`<p class="rec"><b>Tú</b> juegas <b>${mName(m,G.ends)}</b>.</p><ul>${r.map(li).join('')}${[boardLine(m),countLine(m)].filter(Boolean).map(t=>`<li>${t}</li>`).join('')}</ul>`;
 if(G.tut&&G.tut.length>1){const b=G.tut[0];h+=b.m.id===m.id&&b.m.side===m.side?'<p>✅ Era la jugada que recomendaba el tutor.</p>':`<p>🎓 El tutor prefería <b>${mName(b.m,G.ends)}</b>.</p>`}return h}
-function showStep(i){const n=G.hist.length;G.rv=i=Math.max(0,Math.min(n-1,i));const en=G.hist[i],s=JSON.parse(en.s);Object.assign(G,s.g);Object.assign(G,{reveal:G.rvAll,playable:null,hint:null});hideGhosts();
+function showStep(i){const n=G.hist.length;G.rv=i=Math.max(0,Math.min(n-1,i));const en=G.hist[i],s=JSON.parse(en.s),ex=G.rvAll&&en.x||en.e||'';Object.assign(G,s.g);Object.assign(G,{reveal:G.rvAll,playable:null,hint:null});hideGhosts();
 for(const id of G.played){const p=G.place[id];tween(R.meshes[id],V(p.x,H/2,p.z),qFlat(p.r),300,0)}layoutHands();updLabels();updCounter();updScore();
 $('rvn').textContent=`${i} / ${n-1}`;$('rvplay').style.display=G.reviewEnd||i===n-1?'none':'';
-coach(`🔍 Repaso · paso ${i} de ${n-1}`,(en.e&&en.e.startsWith('<p class="rec">')?'':`<p class="rec">${en.d}</p>`)+(en.e||''));msg(i===n-1?'Repaso: estado actual':`Repaso: paso ${i}`)}
+coach(`🔍 Repaso · paso ${i} de ${n-1}`,(ex.startsWith('<p class="rec">')?'':`<p class="rec">${en.d}</p>`)+ex);msg(i===n-1?'Repaso: estado actual':`Repaso: paso ${i}`)}
 function review(){if(!G.hist||G.hist.length<2)return msg('Aún no hay jugadas que repasar');chatEnd();G.gen++;G.resolve=null;G.menu=false;hideGhosts();G.reviewEnd=G.phase==='end';G.reviewing=true;G.rvAll=G.reviewEnd;$('rva').checked=G.rvAll;
 $('modal').classList.add('hidden');$('review').classList.remove('hidden');log('sistema','Repaso de la mano');showStep(G.hist.length-1)}
 function exitReview(play){const n=G.hist.length,i=play?G.rv:n-1;G.reviewing=false;$('review').classList.add('hidden');$('coach').classList.add('hidden');resize();
@@ -603,7 +615,7 @@ updLabels();msg('Repartiendo…');await sleep(300);layoutHands();await sleep(900
 msg(G.forced!=null?`Sale ${NAMES[G.turn]} con el 6|6`:`Sale ${NAMES[G.turn]}`);G.starter=G.turn;G.undo=[];G.hist=[];if(!G.rec)G.rec=[];G.rec.push({n:G.handNo,starter:G.turn,init:G.hands.map(h=>h.map(id=>T[id].join('|'))),moves:[],result:null});pushHist('Reparto de fichas',`<p>Sale ${NAMES[G.turn]}${G.forced!=null?' con el 6|6':''}.</p>`,G.turn);log('mano',`Mano ${G.handNo}: sale ${NAMES[G.turn]}`);runLoop(gen)}
 async function runLoop(gen){try{while(true){if(gen!==G.gen)return;G.phase='play';saveGame();updCounter();const p=G.turn;let ms=moves(G.hands[p],G.ends);if(G.forced!=null)ms=ms.filter(m=>m.id===G.forced);updLabels();
 if(!ms.length){bubble(p,'Paso');msg(`${NAMES[p]} pasa`);log('juego',`${NAMES[p]} pasa (${G.ends.join('-')})`);sfx(160,.08,'sine');brains.forEach(b=>b.pass(p,G.ends));G.passes++;noteMove(p,null);recMove({p,pass:true,ends:G.ends.join('-')});pushHist(p===0?'Pasas':`${NAMES[p]} pasa`,`<p>No tiene ninguna ficha con el ${G.ends[0]} ni con el ${G.ends[1]}. Apúntalo: ya sabes que le faltan esos números.</p>`,(p+1)%4);await sleep(900);if(gen!==G.gen)return;if(G.passes>=4)return endHand(-1);G.turn=(p+1)%4;continue}
-let m;if(p===0&&!G.auto){G.undo.push({s:snap(),h:G.hist.length});m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);G.evRec=evalHuman(m);G.histE=humanExpl(m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=aiMove(p);G.lastExpl=explainAI(p,m);G.histE=G.lastExpl}
+let m;if(p===0&&!G.auto){G.undo.push({s:snap(),h:G.hist.length});m=await humanMove(ms);if(gen!==G.gen)return;recordHuman(ms,m);G.evRec=evalHuman(m);G.histE=humanExpl(m);if(G.tutor)tutorJudge(m);G.lastExpl=''}else{await waitPause(gen);if(gen!==G.gen)return;if(p!==0)msg(`Piensa ${NAMES[p]}…`);await sleep(900);if(gen!==G.gen)return;m=aiMove(p);G.lastExpl=explainAI(p,m);G.histE=G.lastExpl;G.histX=openExpl(p,m)}
 noteMove(p,m);doPlay(p,m);if(G.lastExpl&&G.step)setPause(true);await sleep(800);if(gen!==G.gen)return;if(!G.hands[p].length)return endHand(p);G.turn=(p+1)%4}}catch(e){log('error','Error en la partida: '+(e.stack||e))}}
 function recordHuman(ms,m){if(ms.length<2||G.auto)return;G.log.push({opts:ms.map(o=>({id:o.id,e:play(G.ends,o.id,o.side)})),ci:ms.indexOf(m),ends:G.ends,ps:G.sig[2],os:G.sig[3]})}
 function doPlay(p,m){const before=G.ends,spot=boardSpot(m.id,m.side,before);G.ends=play(before,m.id,m.side);G.arms=spot.arms;
