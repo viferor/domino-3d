@@ -124,3 +124,10 @@ button.ghost{background:transparent;font-size:12px;padding:6px 10px}
 .cq{margin:10px 0 4px auto;max-width:90%;width:fit-content;padding:8px 10px;border-radius:12px 12px 2px 12px;background:#2e6fc4}
 .ca{padding:8px 10px;border-radius:12px 12px 12px 2px;background:#ffffff14;overflow-wrap:anywhere}
 .stp{margin:0 0 10px 20px;line-height:1.5}
+#why{position:fixed;transform:translate(-50%,-50%);width:46px;height:46px;min-height:46px;padding:0;border-radius:50%;background:#f6c453;color:#2a1d14;border:2px solid #fff8;font-size:24px;font-weight:800;line-height:1;z-index:5}
+#coach p{margin:6px 0}
+#coach table{width:100%;border-collapse:collapse;margin:8px 0}
+#coach th,#coach td{padding:5px 4px;border-bottom:1px solid #fff2;text-align:center}
+#coach th{font-size:11px;font-weight:600;opacity:.75}
+#coach th:first-child,#coach td:first-child{text-align:left}
+#coach tr.top{color:#f6c453;font-weight:700}
